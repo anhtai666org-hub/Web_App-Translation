@@ -252,11 +252,11 @@ class OverlayService : Service() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((14*d).toInt(),(12*d).toInt(),(14*d).toInt(),(12*d).toInt())
-            background = GradientDrawable().apply { setColor(0xF21A1B20.toInt()); cornerRadius = 25*d; setStroke((1*d).toInt(),0xFF59667C.toInt()) }
+            background = GradientDrawable().apply { setColor(if(lightTheme())0xF7FFFFFF.toInt() else 0xF21A1B20.toInt()); cornerRadius = 25*d; setStroke((1*d).toInt(),if(lightTheme())0xFFD7DDE7.toInt() else 0xFF59667C.toInt()) }
             isClickable = true
         }
         fun control(label:String, color:Int, callback:()->Unit) = TextView(this).apply {
-            text=label; textSize=17f; gravity=Gravity.CENTER; setTextColor(Color.WHITE)
+            text=label; textSize=17f; gravity=Gravity.CENTER; setTextColor(if(lightTheme())0xFF202631.toInt() else Color.WHITE)
             background=GradientDrawable().apply{cornerRadius=18*d;setColor(color)}
             setPadding((12*d).toInt(),(12*d).toInt(),(12*d).toInt(),(12*d).toInt())
             setOnClickListener{callback()}
@@ -280,11 +280,11 @@ class OverlayService : Service() {
         val root=FrameLayout(this).apply{setBackgroundColor(0x88000000.toInt());setOnClickListener{removeLanguagePanel()}}
         val box=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;setPadding((18*d).toInt(),(16*d).toInt(),(18*d).toInt(),(16*d).toInt())
-            background=GradientDrawable().apply{setColor(0xFF1A2029.toInt());cornerRadius=24*d;setStroke((1*d).toInt(),0xFF53617A.toInt())};isClickable=true
+            background=GradientDrawable().apply{setColor(if(lightTheme())Color.WHITE else 0xFF1A2029.toInt());cornerRadius=24*d;setStroke((1*d).toInt(),if(lightTheme())0xFFD7DDE7.toInt() else 0xFF53617A.toInt())};isClickable=true
         }
         val langs=listOf("Tiếng Việt","Tiếng Nhật","Tiếng Anh","Tiếng Trung")
         val codes=listOf("vi","ja","en","zh")
-        fun title(t:String)=TextView(this).apply{text=t;textSize=13f;setTextColor(0xFF9EAABD.toInt());setPadding(0,(8*d).toInt(),0,(5*d).toInt())}
+        fun title(t:String)=TextView(this).apply{text=t;textSize=13f;setTextColor(if(lightTheme())0xFF727C8A.toInt() else 0xFF9EAABD.toInt());setPadding(0,(8*d).toInt(),0,(5*d).toInt())}
         fun options(source:Boolean){
             val current=prefs.getInt(if(source)"lang_from" else "lang_to",if(source)0 else 1)
             box.addView(title(if(source)"DỊCH TỪ" else "DỊCH SANG"))
@@ -292,7 +292,7 @@ class OverlayService : Service() {
             langs.forEachIndexed{i,name->
                 val other=prefs.getInt(if(source)"lang_to" else "lang_from",if(source)0 else 1)
                 val b=TextView(this).apply{
-                    text=name;gravity=Gravity.CENTER;textSize=11f;setTextColor(Color.WHITE)
+                    text=name;gravity=Gravity.CENTER;textSize=11f;setTextColor(if(lightTheme())0xFF202631.toInt() else Color.WHITE)
                     background=GradientDrawable().apply{cornerRadius=12*d;setColor(if(i==current)0xFF304D91.toInt() else 0xFF2A303A.toInt());if(i==other)setStroke((1*d).toInt(),0xFF4A4F59.toInt())}
                     alpha=if(i==other).4f else 1f
                     layoutParams=LinearLayout.LayoutParams(0,(44*d).toInt(),1f).apply{if(i>0)leftMargin=(4*d).toInt()}
@@ -305,7 +305,7 @@ class OverlayService : Service() {
                 };grid.addView(b)
             };box.addView(grid)
         }
-        box.addView(TextView(this).apply{text="Chọn ngôn ngữ";textSize=18f;setTextColor(Color.WHITE)})
+        box.addView(TextView(this).apply{text="Chọn ngôn ngữ";textSize=18f;setTextColor(if(lightTheme())0xFF202631.toInt() else Color.WHITE)})
         options(true);options(false)
         box.addView(TextView(this).apply{text="Đóng";gravity=Gravity.CENTER;textSize=14f;setTextColor(0xFF9DB8FF.toInt());setPadding(0,(14*d).toInt(),0,0);setOnClickListener{removeLanguagePanel()}})
         root.addView(box,FrameLayout.LayoutParams((min(350*d,resources.displayMetrics.widthPixels-28*d)).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,Gravity.CENTER))
