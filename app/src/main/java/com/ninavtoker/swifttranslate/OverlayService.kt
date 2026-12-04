@@ -65,6 +65,7 @@ class OverlayService : Service() {
     private var lastInteraction = SystemClock.elapsedRealtime()
     private var collapsed = false
     private val d get() = resources.displayMetrics.density
+    private fun lightTheme(): Boolean = when(prefs.getInt("theme",2)) { 1 -> true; 0 -> (resources.configuration.uiMode and 0x30) == 0x10; else -> false }
     private val recognizers: List<TextRecognizer> by lazy {
         listOf(
             TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS),
@@ -395,10 +396,10 @@ class OverlayService : Service() {
         if(resultCard==null) {
             val card=LinearLayout(this).apply {
                 orientation=LinearLayout.VERTICAL; setPadding(16,12,16,12)
-                background=GradientDrawable().apply { setColor(0xF51B1D22.toInt()); cornerRadius=18*d; setStroke(1,0xFF526A9A.toInt()) }
+                background=GradientDrawable().apply { setColor(if(lightTheme())0xF5FFFFFF.toInt() else 0xF51B1D22.toInt()); cornerRadius=18*d; setStroke(1,if(lightTheme())0xFFB8C8E8.toInt() else 0xFF526A9A.toInt()) }
             }
-            sourceLabel=TextView(this).apply { textSize=12f; setTextColor(0xFF9DA5B4.toInt()) }
-            translatedLabel=TextView(this).apply { textSize=17f; setTextColor(Color.WHITE); setPadding(0,8,0,0) }
+            sourceLabel=TextView(this).apply { textSize=12f; setTextColor(if(lightTheme())0xFF6F7785.toInt() else 0xFF9DA5B4.toInt()) }
+            translatedLabel=TextView(this).apply { textSize=17f; setTextColor(if(lightTheme())0xFF171B22.toInt() else Color.WHITE); setPadding(0,8,0,0) }
             card.addView(sourceLabel); card.addView(translatedLabel)
             if (TextAccessibilityService.current?.hasEditableFocus() == true) {
                 val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.END; setPadding(0,(10*d).toInt(),0,0) }
