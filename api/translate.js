@@ -14,7 +14,7 @@ export default async function handler(req, res) {
   }
 
   const apiKey = (req.headers["x-user-api-key"] || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "").trim();
-  const model = (process.env.GEMINI_MODEL || process.env.AI_MODEL || "gemini-2.5-flash").trim();
+  const model = (process.env.GEMINI_MODEL || process.env.AI_MODEL || "gemini-3.5-flash-lite").trim();
   if (!apiKey) return res.status(503).json({ error: "Chưa cấu hình API Key. Hãy nhập khóa ở nút ✦ hoặc thêm GEMINI_API_KEY trong Vercel." });
 
   const systemInstruction = [
@@ -32,8 +32,7 @@ export default async function handler(req, res) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemInstruction }] },
-        contents: [{ role: "user", parts: [{ text }] }],
-        generationConfig: { temperature: 0.1 }
+        contents: [{ role: "user", parts: [{ text }] }]
       })
     });
     const payload = await response.json();
