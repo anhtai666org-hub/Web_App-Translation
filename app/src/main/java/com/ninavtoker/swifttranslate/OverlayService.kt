@@ -270,7 +270,7 @@ class OverlayService : Service() {
         val root=FrameLayout(this).apply{setBackgroundColor(0x88000000.toInt());setOnClickListener{removeLanguagePanel()}}
         val box=LinearLayout(this).apply{
             orientation=LinearLayout.VERTICAL;setPadding((18*d).toInt(),(16*d).toInt(),(18*d).toInt(),(16*d).toInt())
-            background=GradientDrawable().apply{setColor(0xFF1A2029.toInt());cornerRadius=24*d;setStroke(1*d,0xFF53617A.toInt())};isClickable=true
+            background=GradientDrawable().apply{setColor(0xFF1A2029.toInt());cornerRadius=24*d;setStroke((1*d).toInt(),0xFF53617A.toInt())};isClickable=true
         }
         val langs=listOf("Tiếng Việt","Tiếng Nhật","Tiếng Anh","Tiếng Trung")
         val codes=listOf("vi","ja","en","zh")
@@ -283,7 +283,7 @@ class OverlayService : Service() {
                 val other=prefs.getInt(if(source)"lang_to" else "lang_from",if(source)0 else 1)
                 val b=TextView(this).apply{
                     text=name;gravity=Gravity.CENTER;textSize=11f;setTextColor(Color.WHITE)
-                    background=GradientDrawable().apply{cornerRadius=12*d;setColor(if(i==current)0xFF304D91.toInt() else 0xFF2A303A.toInt());if(i==other)setStroke(1*d,0xFF4A4F59.toInt())}
+                    background=GradientDrawable().apply{cornerRadius=12*d;setColor(if(i==current)0xFF304D91.toInt() else 0xFF2A303A.toInt());if(i==other)setStroke((1*d).toInt(),0xFF4A4F59.toInt())}
                     alpha=if(i==other).4f else 1f
                     layoutParams=LinearLayout.LayoutParams(0,(44*d).toInt(),1f).apply{if(i>0)leftMargin=(4*d).toInt()}
                     setOnClickListener{
