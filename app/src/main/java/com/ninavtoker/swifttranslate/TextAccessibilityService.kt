@@ -5,6 +5,13 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 class TextAccessibilityService : AccessibilityService() {
+    companion object { @Volatile var current: TextAccessibilityService? = null }
+    override fun onServiceConnected() { super.onServiceConnected(); current = this }
+    override fun onDestroy() { if (current === this) current = null; super.onDestroy() }
+    fun hasEditableFocus(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        return root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.isEditable == true
+    }
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         // Dịch màn hình dùng MediaProjection + OCR. Accessibility chỉ được dùng
         // khi người dùng chủ động yêu cầu thao tác với ô nhập văn bản.
