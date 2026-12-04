@@ -1,0 +1,375 @@
+package com.ninavtoker.swifttranslate
+
+import android.app.*
+import android.content.Context
+import android.content.Intent
+import android.graphics.*
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.Image
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.*
+import android.view.*
+import android.widget.*
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import com.google.android.gms.tasks.Tasks
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+class OverlayService : Service() {
+    private lateinit var wm: WindowManager
+    private val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+    private val busy = AtomicBoolean(false)
+    private val prefs by lazy { getSharedPreferences("swift_settings", MODE_PRIVATE) }
+    private var projection: MediaProjection? = null
+    private var reader: ImageReader? = null
+    private var display: VirtualDisplay? = null
+    private var bubble: TextView? = null
+    private var bubbleParams: WindowManager.LayoutParams? = null
+    private var lens: LensView? = null
+    private var lensParams: WindowManager.LayoutParams? = null
+    private var resultCard: LinearLayout? = null
+    private var resultParams: WindowManager.LayoutParams? = null
+    private var sourceLabel: TextView? = null
+    private var translatedLabel: TextView? = null
+    private var panel: View? = null
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var startX = 0
+    private var startY = 0
+    private var moved = false
+    private var movingBubble = false
+    private var lastOcr = ""
+    private var lastScanAt = 0L
+    private var lastInteraction = SystemClock.elapsedRealtime()
+    private var collapsed = false
+    private val d get() = resources.displayMetrics.density
+    private val recognizers: List<TextRecognizer> by lazy {
+        listOf(
+            TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS),
+            TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build()),
+            TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
+        )
+    }
+
+    override fun onBind(intent: Intent?) = null
+
+    override fun onCreate() {
+        super.onCreate()
+        wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        createBubble()
+        main.postDelayed(collapseTask, 1000)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val resultCode = intent?.getIntExtra("resultCode", Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
+        val data = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("captureData", Intent::class.java)
+            else @Suppress("DEPRECATION") intent?.getParcelableExtra("captureData")
+        if (data != null && projection == null) startCapture(resultCode, data)
+        return START_NOT_STICKY
+    }
+
+    private fun notification(): Notification {
+        val channel = "swift_translate_running"
+        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(channel, "Swift Translate", NotificationManager.IMPORTANCE_LOW))
+        return Notification.Builder(this, channel).setSmallIcon(android.R.drawable.ic_menu_search)
+            .setContentTitle("Swift Translate đang hoạt động")
+            .setContentText("Dịch màn hình được bật theo yêu cầu của bạn")
+            .setOngoing(true).build()
+    }
+
+    private fun startCapture(code: Int, data: Intent) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(41, notification(), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else startForeground(41, notification())
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            projection = manager.getMediaProjection(code, data)
+            val metrics = resources.displayMetrics
+            reader = ImageReader.newInstance(metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 3)
+            display = projection?.createVirtualDisplay(
+                "SwiftTranslateScreen", metrics.widthPixels, metrics.heightPixels, metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader?.surface, null, main
+            )
+        } catch (e: Exception) {
+            Toast.makeText(this, "Không thể khởi động chụp màn hình: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
+            stopSelf()
+        }
+    }
+
+    private fun createBubble() {
+        val view = TextView(this).apply {
+            text = "文A"; textSize = 22f; gravity = Gravity.CENTER
+            setTextColor(0xFF2856D8.toInt())
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE); setStroke((3*d).toInt(), 0xFF344D75.toInt()) }
+            elevation = 12*d
+        }
+        bubble = view
+        val width = resources.displayMetrics.widthPixels
+        val p = WindowManager.LayoutParams((70*d).toInt(), (70*d).toInt(),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = if (prefs.getString("side","right") == "left") (8*d).toInt() else width - (78*d).toInt()
+            y = resources.displayMetrics.heightPixels / 2
+        }
+        bubbleParams = p
+        view.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    touchActivity()
+                    downRawX = event.rawX; downRawY = event.rawY; startX = p.x; startY = p.y
+                    moved = false; movingBubble = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (!moved && abs(dx) + abs(dy) > 12*d) {
+                        moved = true
+                        if (SystemClock.elapsedRealtime() - lastInteraction > 1000) movingBubble = true
+                        else showLens(downRawX, downRawY)
+                    }
+                    if (moved && movingBubble) {
+                        p.x = (startX + dx).toInt().coerceIn(0, resources.displayMetrics.widthPixels - p.width)
+                        p.y = (startY + dy).toInt().coerceIn(30, resources.displayMetrics.heightPixels - p.height)
+                        wm.updateViewLayout(view,p)
+                    } else if (moved) moveLens(event.rawX,event.rawY)
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (movingBubble) snapBubbleToEdge()
+                    else if (moved) hideLens()
+                    else showControlPanel()
+                    touchActivity()
+                    true
+                }
+                else -> true
+            }
+        }
+        wm.addView(view,p)
+    }
+
+    private fun touchActivity() {
+        lastInteraction = SystemClock.elapsedRealtime()
+        if (collapsed) expandBubble()
+    }
+
+    private val collapseTask = object : Runnable {
+        override fun run() {
+            if (!collapsed && SystemClock.elapsedRealtime() - lastInteraction >= 3000 && lens == null && panel == null) collapseBubble()
+            main.postDelayed(this,1000)
+        }
+    }
+
+    private fun collapseBubble() {
+        val view = bubble ?: return
+        val p = bubbleParams ?: return
+        collapsed = true
+        p.width = (12*d).toInt(); p.height = (104*d).toInt()
+        p.x = if (p.x < resources.displayMetrics.widthPixels/2) 0 else resources.displayMetrics.widthPixels-p.width
+        view.text = ""
+        view.background = GradientDrawable().apply { cornerRadius = 12*d; setColor(0xCCB8C0CE.toInt()) }
+        wm.updateViewLayout(view,p)
+    }
+
+    private fun expandBubble() {
+        val view = bubble ?: return
+        val p = bubbleParams ?: return
+        collapsed = false
+        p.width = (70*d).toInt(); p.height = (70*d).toInt()
+        p.x = if (p.x < resources.displayMetrics.widthPixels/2) (8*d).toInt() else resources.displayMetrics.widthPixels-p.width-(8*d).toInt()
+        view.text = "文A"
+        view.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE); setStroke((3*d).toInt(),0xFF344D75.toInt()) }
+        wm.updateViewLayout(view,p)
+    }
+
+    private fun snapBubbleToEdge() {
+        val p = bubbleParams ?: return
+        val left = p.x + p.width/2 < resources.displayMetrics.widthPixels/2
+        p.x = if (left) (8*d).toInt() else resources.displayMetrics.widthPixels-p.width-(8*d).toInt()
+        prefs.edit().putString("side",if(left)"left" else "right").apply()
+        bubble?.let { wm.updateViewLayout(it,p) }
+    }
+
+    private fun showControlPanel() {
+        if (panel != null) { removePanel(); return }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(16,12,16,12)
+            background = GradientDrawable().apply { setColor(0xF21A1B20.toInt()); cornerRadius = 24*d; setStroke(1,0xFF59667C.toInt()) }
+        }
+        fun row(value: String, callback: () -> Unit) = TextView(this).apply {
+            text=value; textSize=15f; setTextColor(Color.WHITE); gravity=Gravity.CENTER
+            setPadding(12,13,12,13); setOnClickListener { callback() }
+        }
+        box.addView(row("Tiếng Việt    ⇄    Tiếng Nhật") {
+            val pair=prefs.getString("overlay_pair","vi-ja")
+            prefs.edit().putString("overlay_pair",if(pair=="vi-ja")"ja-vi" else "vi-ja").apply()
+            Toast.makeText(this,if(pair=="vi-ja")"Nhật → Việt" else "Việt → Nhật",Toast.LENGTH_SHORT).show()
+        })
+        box.addView(row("⏻  Tắt dịch màn hình") {
+            prefs.edit().putBoolean("overlay_on",false).apply()
+            removePanel(); stopSelf()
+        })
+        box.addView(row("⌂  Về Swift Translate") {
+            removePanel()
+            startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        })
+        val p=WindowManager.LayoutParams((260*d).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT)
+        p.gravity=Gravity.CENTER
+        panel=box; wm.addView(box,p)
+    }
+
+    private fun removePanel() {
+        panel?.let { try { wm.removeView(it) } catch (_:Exception) {} }
+        panel=null
+    }
+
+    private fun showLens(x:Float,y:Float) {
+        if (reader==null) { Toast.makeText(this,"Chưa có phiên chụp màn hình.",Toast.LENGTH_SHORT).show(); return }
+        if (lens!=null) return
+        lens=LensView(this)
+        lensParams=WindowManager.LayoutParams((118*d).toInt(),(118*d).toInt(),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT).apply { gravity=Gravity.TOP or Gravity.START }
+        wm.addView(lens,lensParams)
+        moveLens(x,y)
+    }
+
+    private fun moveLens(x:Float,y:Float) {
+        lensParams?.let { p ->
+            p.x=(x-59*d).toInt().coerceIn(0,resources.displayMetrics.widthPixels-p.width)
+            p.y=(y-59*d).toInt().coerceIn(0,resources.displayMetrics.heightPixels-p.height)
+            lens?.let { try { wm.updateViewLayout(it,p) } catch (_:Exception) {} }
+        }
+        scanAt(x.toInt(),y.toInt())
+    }
+
+    private fun scanAt(x:Int,y:Int) {
+        val now=SystemClock.elapsedRealtime()
+        if(now-lastScanAt<350 || !busy.compareAndSet(false,true)) return
+        lastScanAt=now
+        val frame=try { reader?.acquireLatestImage() } catch (_:Exception) { null }
+        if(frame==null){busy.set(false);return}
+        worker.execute {
+            try {
+                val full=imageBitmap(frame)
+                val sx=full.width.toFloat()/resources.displayMetrics.widthPixels
+                val sy=full.height.toFloat()/resources.displayMetrics.heightPixels
+                val px=(x*sx).toInt().coerceIn(0,full.width-1)
+                val py=(y*sy).toInt().coerceIn(0,full.height-1)
+                val rx=(190*d*sx).toInt(); val ry=(105*d*sy).toInt()
+                val rect=Rect(max(0,px-rx),max(0,py-ry),min(full.width,px+rx),min(full.height,py+ry))
+                val crop=Bitmap.createBitmap(full,rect.left,rect.top,rect.width(),rect.height())
+                full.recycle()
+                recognize(crop)
+            } catch (_:Exception) { busy.set(false) }
+            finally { frame.close() }
+        }
+    }
+
+    private fun imageBitmap(image:Image):Bitmap {
+        val plane=image.planes[0]; val pixel=plane.pixelStride; val row=plane.rowStride
+        val padded=Bitmap.createBitmap(image.width+(row-pixel*image.width)/pixel,image.height,Bitmap.Config.ARGB_8888)
+        padded.copyPixelsFromBuffer(plane.buffer)
+        val bitmap=Bitmap.createBitmap(padded,0,0,image.width,image.height)
+        padded.recycle()
+        return bitmap
+    }
+
+    private fun recognize(bitmap:Bitmap) {
+        val input=InputImage.fromBitmap(bitmap,0)
+        val tasks=recognizers.map { it.process(input) }
+        Tasks.whenAllComplete(tasks).addOnCompleteListener {
+            val candidates=tasks.mapNotNull { try { it.result?.text } catch (_:Exception) { null } }
+            val detected=candidates.maxByOrNull { it.length }.orEmpty().trim()
+            bitmap.recycle()
+            if(detected.isBlank() || detected==lastOcr){busy.set(false);return@addOnCompleteListener}
+            lastOcr=detected
+            translateLive(detected)
+        }
+    }
+
+    private fun translateLive(text:String) {
+        worker.execute {
+            try {
+                val pair=prefs.getString("overlay_pair","vi-ja")!!.split("-")
+                val names=mapOf("vi" to "Vietnamese","ja" to "Japanese","en" to "English","zh" to "Chinese")
+                val translated=TranslationClient.translate(SecureKeyStore.read(this),text,names[pair[0]]!!,names[pair[1]]!!)
+                main.post { updateResult(text,translated) }
+            } catch(e:Exception) {
+                main.post { updateResult(text,e.message ?: "Không thể dịch") }
+            } finally { busy.set(false) }
+        }
+    }
+
+    private fun updateResult(original:String,translated:String) {
+        if(resultCard==null) {
+            val card=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL; setPadding(16,12,16,12)
+                background=GradientDrawable().apply { setColor(0xF51B1D22.toInt()); cornerRadius=18*d; setStroke(1,0xFF526A9A.toInt()) }
+            }
+            sourceLabel=TextView(this).apply { textSize=12f; setTextColor(0xFF9DA5B4.toInt()) }
+            translatedLabel=TextView(this).apply { textSize=17f; setTextColor(Color.WHITE); setPadding(0,8,0,0) }
+            card.addView(sourceLabel); card.addView(translatedLabel)
+            resultParams=WindowManager.LayoutParams((min(340*d,resources.displayMetrics.widthPixels-24*d)).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT).apply { gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL; y=(110*d).toInt() }
+            card.setOnTouchListener { _,event ->
+                if(event.action==MotionEvent.ACTION_OUTSIDE){closeResult();true}else false
+            }
+            resultCard=card; wm.addView(card,resultParams)
+        }
+        sourceLabel?.text=original
+        translatedLabel?.text=translated
+        val weight=prefs.getInt("weight",0)
+        translatedLabel?.setTypeface(null,if(weight==1)android.graphics.Typeface.BOLD else if(weight==2)android.graphics.Typeface.BOLD_ITALIC else android.graphics.Typeface.NORMAL)
+    }
+
+    private fun closeResult() {
+        resultCard?.let { try { wm.removeView(it) } catch (_:Exception) {} }
+        resultCard=null; sourceLabel=null; translatedLabel=null
+    }
+
+    private fun hideLens() {
+        lens?.let { try { wm.removeView(it) } catch (_:Exception) {} }
+        lens=null; lensParams=null
+    }
+
+    override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
+        hideLens(); closeResult(); removePanel()
+        bubble?.let { try { wm.removeView(it) } catch (_:Exception) {} }
+        display?.release(); reader?.close(); projection?.stop()
+        recognizers.forEach { try { it.close() } catch (_:Exception) {} }
+        worker.shutdownNow()
+        super.onDestroy()
+    }
+
+    private inner class LensView(context:Context):View(context) {
+        private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas:Canvas) {
+            val cx=width/2f; val cy=height/2f
+            paint.style=Paint.Style.FILL; paint.color=0xDDFFFFFF.toInt(); canvas.drawCircle(cx,cy,51*d,paint)
+            paint.style=Paint.Style.STROKE; paint.strokeWidth=4*d; paint.color=0xFF547BD8.toInt(); canvas.drawCircle(cx,cy,51*d,paint)
+            paint.style=Paint.Style.FILL; paint.color=0xFF2454B7.toInt(); paint.textSize=25*d
+            canvas.drawText("文",cx-14*d,cy+9*d,paint)
+        }
+    }
+}
