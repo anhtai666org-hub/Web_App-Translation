@@ -28,7 +28,8 @@ class MainActivity : AppCompatActivity() {
         web=WebView(this).apply{
             setBackgroundColor(if(light())0xFFF4F6FA.toInt() else 0xFF0B0E12.toInt())
             settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.allowFileAccess=true
-            webChromeClient=WebChromeClient();webViewClient=WebViewClient()
+            webChromeClient=WebChromeClient()
+            webViewClient=object:WebViewClient(){override fun onPageFinished(view:WebView?,url:String?){refreshState()}}
             addJavascriptInterface(Bridge(),"AndroidBridge")
             loadUrl("file:///android_asset/index.html")
         }
@@ -58,6 +59,7 @@ class MainActivity : AppCompatActivity() {
         val pm=getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
         startActivityForResult(pm.createScreenCaptureIntent(),captureCode)
     }
+    override fun onResume(){super.onResume();if(::web.isInitialized)refreshState()}
     private fun refreshState(){if(::web.isInitialized)web.post{web.evaluateJavascript("try{let s=JSON.parse(AndroidBridge.getState());screenOn=s.overlayOn;paintScreen();document.documentElement.dataset.theme=s.theme}catch(e){}",null)}}
     @Deprecated("MediaProjection consent")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){super.onActivityResult(requestCode,resultCode,data);if(requestCode==captureCode){
