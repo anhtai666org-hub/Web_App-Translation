@@ -403,7 +403,11 @@ class OverlayService : Service() {
             resultParams=WindowManager.LayoutParams((min(340*d,resources.displayMetrics.widthPixels-24*d)).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.TRANSLUCENT).apply { gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL; y=(110*d).toInt() }
+                PixelFormat.TRANSLUCENT).apply {
+                gravity=Gravity.TOP or Gravity.START
+                x=(x-170*d).toInt().coerceIn((8*d).toInt(),(resources.displayMetrics.widthPixels-348*d).toInt().coerceAtLeast((8*d).toInt()))
+                y=(y+26*d).toInt().coerceIn((36*d).toInt(),(resources.displayMetrics.heightPixels-190*d).toInt().coerceAtLeast((36*d).toInt()))
+            }
             card.setOnTouchListener { _,event ->
                 if(event.action==MotionEvent.ACTION_OUTSIDE){closeResult();true}else false
             }
@@ -413,6 +417,11 @@ class OverlayService : Service() {
         translatedLabel?.text=translated
         val weight=prefs.getInt("weight",0)
         translatedLabel?.setTypeface(null,if(weight==1)android.graphics.Typeface.BOLD else if(weight==2)android.graphics.Typeface.BOLD_ITALIC else android.graphics.Typeface.NORMAL)
+        resultParams?.let { p ->
+            p.x=(x-170*d).toInt().coerceIn((8*d).toInt(),(resources.displayMetrics.widthPixels-348*d).toInt().coerceAtLeast((8*d).toInt()))
+            p.y=(y+26*d).toInt().coerceIn((36*d).toInt(),(resources.displayMetrics.heightPixels-190*d).toInt().coerceAtLeast((36*d).toInt()))
+            try { resultCard?.let { wm.updateViewLayout(it,p) } } catch (_:Exception) {}
+        }
     }
 
     private fun closeResult() {
