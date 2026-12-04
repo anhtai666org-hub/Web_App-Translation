@@ -86,9 +86,9 @@ function choose(which){
 }
 $("langClose").onclick=closeLanguageModal;$("langCancel").onclick=closeLanguageModal;
 $("langModal").onclick=e=>{if(e.target===$("langModal"))closeLanguageModal()};
-$("langConfirm").onclick=()=>{if(choosingSide==="source")source=pendingLanguage;else target=pendingLanguage;paintLang();closeLanguageModal()};
+$("langConfirm").onclick=()=>{if(choosingSide==="source")source=pendingLanguage;else target=pendingLanguage;paintLang();if(window.AndroidBridge)AndroidBridge.saveLanguages(source,target);closeLanguageModal()};
 $("sourceBtn").onclick=()=>choose("source");$("targetBtn").onclick=()=>choose("target");
-$("swap").onclick=()=>{[source,target]=[target,source];paintLang()};
+$("swap").onclick=()=>{[source,target]=[target,source];paintLang();if(window.AndroidBridge)AndroidBridge.saveLanguages(source,target)};
 $("input").addEventListener("input",()=>$("charCount").textContent=$("input").value.length.toLocaleString("vi-VN")+" / 12000 ký tự");
 $("clear").onclick=()=>{$("input").value="";$("charCount").textContent="0 / 12000 ký tự";$("input").focus()};
 $("keyOpen").onclick=()=>{$("apiKey").value="";$("keyModal").classList.add("open")};
