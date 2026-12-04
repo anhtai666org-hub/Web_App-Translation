@@ -400,6 +400,23 @@ class OverlayService : Service() {
             sourceLabel=TextView(this).apply { textSize=12f; setTextColor(0xFF9DA5B4.toInt()) }
             translatedLabel=TextView(this).apply { textSize=17f; setTextColor(Color.WHITE); setPadding(0,8,0,0) }
             card.addView(sourceLabel); card.addView(translatedLabel)
+            if (TextAccessibilityService.current?.hasEditableFocus() == true) {
+                val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.END; setPadding(0,(10*d).toInt(),0,0) }
+                fun actionButton(label:String,callback:()->Unit)=TextView(this).apply {
+                    text=label; textSize=13f; gravity=Gravity.CENTER; setTextColor(Color.WHITE)
+                    background=GradientDrawable().apply{cornerRadius=12*d;setColor(0xFF303744.toInt())}
+                    setPadding((16*d).toInt(),(9*d).toInt(),(16*d).toInt(),(9*d).toInt())
+                    setOnClickListener{callback()}
+                }
+                actions.addView(actionButton("Đóng"){closeResult()})
+                actions.addView(actionButton("Thay thế"){
+                    val value=translatedLabel?.text?.toString().orEmpty()
+                    val done=TextAccessibilityService.current?.replaceFocusedText(value)==true
+                    Toast.makeText(this,if(done)"Đã thay văn bản." else "Ứng dụng này không cho phép thay văn bản.",Toast.LENGTH_SHORT).show()
+                    if(done)closeResult()
+                },LinearLayout.LayoutParams(-2,-2).apply{leftMargin=(8*d).toInt()})
+                card.addView(actions)
+            }
             resultParams=WindowManager.LayoutParams((min(340*d,resources.displayMetrics.widthPixels-24*d)).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
