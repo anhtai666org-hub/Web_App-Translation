@@ -98,7 +98,7 @@ class MainActivity : AppCompatActivity() {
         bubble.addView(line);root.addView(bubble)
 
         root.addView(heading("GIAO DIỆN"));val ui=panelCard()
-        ui.addView(txt("Vị trí bong bóng"));ui.addView(segments(listOf("Trái","Phải"),if(prefs.getString("side","right")=="left")0 else 1){prefs.edit().putString("side",if(it==0)"left" else "right").apply()})
+        ui.addView(txt("Vị trí bong bóng"));ui.addView(segments(listOf("Trái","Phải"),if(prefs.getString("side","right")=="left")0 else 1){val side=if(it==0)"left" else "right";prefs.edit().putString("side",side).apply();sendBubbleSide(side)})
         ui.addView(txt("Văn bản dịch",14f).apply{setPadding(0,dp(15),0,dp(5))});ui.addView(segments(listOf("Tiêu chuẩn","Đậm","Nhấn mạnh"),prefs.getInt("weight",0)){prefs.edit().putInt("weight",it).apply()})
         ui.addView(txt("Chủ đề lớp phủ",14f).apply{setPadding(0,dp(15),0,dp(5))});ui.addView(segments(listOf("Hệ thống","Sáng","Tối"),prefs.getInt("theme",2)){prefs.edit().putInt("theme",it).apply();settingsPage()})
         root.addView(ui)
@@ -127,6 +127,10 @@ class MainActivity : AppCompatActivity() {
     private fun sendBubbleSetting(v:Boolean){
         if(!prefs.getBoolean("overlay_on",false))return
         try{startService(Intent(this,OverlayService::class.java).setAction("swift.BUBBLE_VISIBILITY").putExtra("enabled",v))}catch(_:Exception){}
+    }
+    private fun sendBubbleSide(side:String){
+        if(!prefs.getBoolean("overlay_on",false))return
+        try{startService(Intent(this,OverlayService::class.java).setAction("swift.BUBBLE_SIDE").putExtra("side",side))}catch(_:Exception){}
     }
     private fun document(title:String,body:String){val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(14),dp(20),dp(30));setBackgroundColor(if(light())0xFFF4F5F8.toInt() else 0xFF101114.toInt())};root.addView(item("‹  Quay lại"){settingsPage()});root.addView(txt(title,23f));root.addView(txt(body,14f,if(light())0xFF343A45.toInt() else 0xFFD1D4DB.toInt()));setContentView(ScrollView(this).apply{addView(root)})}
     private fun open(url:String){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}
