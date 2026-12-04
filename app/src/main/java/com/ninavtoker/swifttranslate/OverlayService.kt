@@ -34,6 +34,9 @@ class OverlayService : Service() {
     private val busy = AtomicBoolean(false)
     private val prefs by lazy { getSharedPreferences("swift_settings", MODE_PRIVATE) }
     private var projection: MediaProjection? = null
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() { main.post { stopSelf() } }
+    }
     private var reader: ImageReader? = null
     private var display: VirtualDisplay? = null
     private var bubble: TextView? = null
@@ -98,6 +101,7 @@ class OverlayService : Service() {
             } else startForeground(41, notification())
             val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             projection = manager.getMediaProjection(code, data)
+            projection?.registerCallback(projectionCallback, main)
             val metrics = resources.displayMetrics
             reader = ImageReader.newInstance(metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 3)
             display = projection?.createVirtualDisplay(
