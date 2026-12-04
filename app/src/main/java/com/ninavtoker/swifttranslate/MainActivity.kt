@@ -17,28 +17,66 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); home() }
 
+    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
     private fun column(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL; setPadding(22,18,22,28); setBackgroundColor(0xFF101114.toInt())
+        orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(18),dp(20),dp(28));setBackgroundColor(0xFF0D0F14.toInt())
     }
-    private fun label(value: String, size: Float = 15f, color: Int = 0xFFF3F4F7.toInt()) =
-        TextView(this).apply { text=value; textSize=size; setTextColor(color); setPadding(0,9,0,9) }
-    private fun action(value: String, onClick: () -> Unit) = Button(this).apply {
-        text=value; isAllCaps=false; setOnClickListener { onClick() }
+    private fun label(value:String,size:Float=15f,color:Int=0xFFF3F4F7.toInt())=
+        TextView(this).apply{text=value;textSize=size;setTextColor(color);setPadding(0,dp(7),0,dp(7))}
+    private fun action(value:String,onClick:()->Unit):TextView=TextView(this).apply{
+        text=value;textSize=15f;gravity=android.view.Gravity.CENTER;setTextColor(0xFFF5F6FA.toInt())
+        setPadding(dp(16),dp(15),dp(16),dp(15))
+        background=android.graphics.drawable.GradientDrawable().apply{setColor(0xFF1B1E26.toInt());cornerRadius=dp(18).toFloat();setStroke(dp(1),0xFF303643.toInt())}
+        isClickable=true;setOnClickListener{onClick()}
     }
-    private fun show(view: View) { setContentView(ScrollView(this).apply { addView(view) }) }
+    private fun show(view:View){setContentView(ScrollView(this).apply{isFillViewport=true;addView(view)})}
 
-    private fun home() {
+    private fun home(){
         page=column()
-        page.addView(label("Swift Translate",27f))
-        page.addView(label("DỊCH MÀN HÌNH",12f,0xFF9BA3B2.toInt()))
-        page.addView(label(if(prefs.getBoolean("overlay_on",false)) "● Đang bật" else "● Đã tắt",19f,0xFF70DDB5.toInt()))
-        page.addView(action(if(prefs.getBoolean("overlay_on",false)) "⏻  TẮT DỊCH MÀN HÌNH" else "⏻  BẬT DỊCH MÀN HÌNH"){ toggleOverlay() })
-        page.addView(label("Giữ bong bóng 1 giây rồi rê kính lúp trên văn bản. Bản dịch sẽ cập nhật ngay khi quét.",13f,0xFFADB3BE.toInt()))
-        page.addView(action("Dịch văn bản"){ textTranslator() })
-        page.addView(action("Cài đặt  ⚙"){ settings() })
+        val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
+        header.addView(label("✦",25f,0xFF8EAFFF.toInt()),LinearLayout.LayoutParams(dp(40),-2))
+        header.addView(label("Swift Translate",25f,0xFFF5F6FA.toInt()),LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(action("⚙"){settings()},LinearLayout.LayoutParams(dp(54),dp(48)))
+        page.addView(header)
+        val enabled=prefs.getBoolean("overlay_on",false)
+        val hero=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;gravity=android.view.Gravity.CENTER;setPadding(dp(18),dp(22),dp(18),dp(22))
+            background=android.graphics.drawable.GradientDrawable().apply{setColor(if(enabled)0xFF123A32.toInt() else 0xFF351D25.toInt());cornerRadius=dp(28).toFloat()}
+        }
+        hero.addView(label("DỊCH MÀN HÌNH",12f,0xFFB7C5C7.toInt()).apply{gravity=android.view.Gravity.CENTER})
+        val power=TextView(this).apply{
+            text="⏻";textSize=52f;gravity=android.view.Gravity.CENTER;setTextColor(-1)
+            background=android.graphics.drawable.GradientDrawable().apply{shape=android.graphics.drawable.GradientDrawable.OVAL;setColor(if(enabled)0xFF28B987.toInt() else 0xFFB94D5C.toInt())}
+            layoutParams=LinearLayout.LayoutParams(dp(112),dp(112)).apply{gravity=android.view.Gravity.CENTER;topMargin=dp(12);bottomMargin=dp(12)}
+            setOnClickListener{toggleOverlay()}
+        }
+        hero.addView(power)
+        hero.addView(action(if(enabled)"●  BẬT" else "●  TẮT"){toggleOverlay()})
+        hero.addView(label(if(enabled)"Đang dịch" else "Đã ngừng",21f,0xFFF5F6FA.toInt()).apply{gravity=android.view.Gravity.CENTER})
+        hero.addView(label(if(enabled)"Kéo bong bóng đến văn bản để dịch" else "Chế độ dịch màn hình đang tắt",13f,0xFFB5BAC4.toInt()).apply{gravity=android.view.Gravity.CENTER})
+        page.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(18)})
+        val pair=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER}
+        val langs=listOf("Tiếng Việt","Tiếng Nhật","Tiếng Anh","Tiếng Trung")
+        val from=prefs.getInt("lang_from",0);val to=prefs.getInt("lang_to",1)
+        pair.addView(action(langs[from]){chooseLanguage(true)},LinearLayout.LayoutParams(0,dp(62),1f))
+        pair.addView(action("⇄"){swapLanguages()},LinearLayout.LayoutParams(dp(58),dp(58)).apply{leftMargin=dp(8);rightMargin=dp(8)})
+        pair.addView(action(langs[to]){chooseLanguage(false)},LinearLayout.LayoutParams(0,dp(62),1f))
+        page.addView(pair,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(16)})
+        page.addView(action("Dịch văn bản  ›"){textTranslator()},LinearLayout.LayoutParams(-1,dp(58)).apply{topMargin=dp(16)})
+        page.addView(action("Cài đặt"){settings()},LinearLayout.LayoutParams(-1,dp(58)).apply{topMargin=dp(10)})
         page.addView(label("V26.12.4",12f,0xFF777D88.toInt()))
         show(page)
     }
+
+    private fun chooseLanguage(source:Boolean){
+        val langs=arrayOf("Tiếng Việt","Tiếng Nhật","Tiếng Anh","Tiếng Trung")
+        val key=if(source)"lang_from" else "lang_to"
+        val other=prefs.getInt(if(source)"lang_to" else "lang_from",if(source)1 else 0)
+        val available=langs.indices.filter{it!=other}
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle(if(source)"Dịch từ" else "Dịch sang")
+            .setItems(available.map{langs[it]}.toTypedArray()){_,which->prefs.edit().putInt(key,available[which]).apply();home()}.show()
+    }
+    private fun swapLanguages(){val a=prefs.getInt("lang_from",0);val b=prefs.getInt("lang_to",1);prefs.edit().putInt("lang_from",b).putInt("lang_to",a).apply();home()}
 
     private fun toggleOverlay() {
         if(prefs.getBoolean("overlay_on",false)) {
