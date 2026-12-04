@@ -49,6 +49,10 @@ class OverlayService : Service() {
     private var sourceLabel: TextView? = null
     private var translatedLabel: TextView? = null
     private var panel: View? = null
+    private var languagePanel: View? = null
+    private var bubbleVisible = true
+    private var lastLensX = 0
+    private var lastLensY = 0
     private var downRawX = 0f
     private var downRawY = 0f
     private var downAt = 0L
@@ -74,7 +78,7 @@ class OverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        createBubble()
+        bubbleVisible = prefs.getBoolean("bubble_enabled", true)
         main.postDelayed(collapseTask, 1000)
     }
 
@@ -117,6 +121,7 @@ class OverlayService : Service() {
     }
 
     private fun createBubble() {
+        if (bubble != null || !bubbleVisible) return
         val view = TextView(this).apply {
             text = "文A"; textSize = 17f; gravity = Gravity.CENTER
             setTextColor(0xFF2856D8.toInt())
@@ -187,10 +192,10 @@ class OverlayService : Service() {
         val view = bubble ?: return
         val p = bubbleParams ?: return
         collapsed = true
-        p.width = (12*d).toInt(); p.height = (104*d).toInt()
+        p.width = (8*d).toInt(); p.height = (46*d).toInt()
         p.x = if (p.x < resources.displayMetrics.widthPixels/2) 0 else resources.displayMetrics.widthPixels-p.width
         view.text = ""
-        view.background = GradientDrawable().apply { cornerRadius = 12*d; setColor(0xCCB8C0CE.toInt()) }
+        view.background = GradientDrawable().apply { cornerRadius = 8*d; setColor(0xCCB8C0CE.toInt()) }
         wm.updateViewLayout(view,p)
     }
 
@@ -203,6 +208,11 @@ class OverlayService : Service() {
         view.text = "文A"
         view.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE); setStroke((3*d).toInt(),0xFF344D75.toInt()) }
         wm.updateViewLayout(view,p)
+    }
+
+    private fun removeBubble() {
+        bubble?.let { try { wm.removeView(it) } catch (_:Exception) {} }
+        bubble = null; bubbleParams = null; collapsed = false
     }
 
     private fun snapBubbleToEdge() {
@@ -238,6 +248,10 @@ class OverlayService : Service() {
         panel?.let { try { wm.removeView(it) } catch (_:Exception) {} }
         panel=null
     }
+    private fun removeLanguagePanel() {
+        languagePanel?.let { try { wm.removeView(it) } catch (_:Exception) {} }
+        languagePanel=null
+    }
 
     private fun showLens(x:Float,y:Float) {
         if (reader==null) { Toast.makeText(this,"Chưa có phiên chụp màn hình.",Toast.LENGTH_SHORT).show(); return }
@@ -257,6 +271,7 @@ class OverlayService : Service() {
             p.y=(y-20*d).toInt().coerceIn(0,resources.displayMetrics.heightPixels-p.height)
             lens?.let { try { wm.updateViewLayout(it,p) } catch (_:Exception) {} }
         }
+        lastLensX=x.toInt(); lastLensY=y.toInt()
         scanAt(x.toInt(),y.toInt())
     }
 
@@ -273,7 +288,7 @@ class OverlayService : Service() {
                 val sy=full.height.toFloat()/resources.displayMetrics.heightPixels
                 val px=(x*sx).toInt().coerceIn(0,full.width-1)
                 val py=(y*sy).toInt().coerceIn(0,full.height-1)
-                val rx=(190*d*sx).toInt(); val ry=(105*d*sy).toInt()
+                val rx=(280*d*sx).toInt(); val ry=(160*d*sy).toInt()
                 val rect=Rect(max(0,px-rx),max(0,py-ry),min(full.width,px+rx),min(full.height,py+ry))
                 val crop=Bitmap.createBitmap(full,rect.left,rect.top,rect.width(),rect.height())
                 full.recycle()
@@ -301,24 +316,24 @@ class OverlayService : Service() {
             bitmap.recycle()
             if(detected.isBlank() || detected==lastOcr){busy.set(false);return@addOnCompleteListener}
             lastOcr=detected
-            translateLive(detected)
+            translateLive(detected,lastLensX,lastLensY)
         }
     }
 
-    private fun translateLive(text:String) {
+    private fun translateLive(text:String,x:Int,y:Int) {
         worker.execute {
             try {
                 val pair=prefs.getString("overlay_pair","vi-ja")!!.split("-")
                 val names=mapOf("vi" to "Vietnamese","ja" to "Japanese","en" to "English","zh" to "Chinese")
                 val translated=TranslationClient.translate(SecureKeyStore.read(this),text,names[pair[0]]!!,names[pair[1]]!!)
-                main.post { updateResult(text,translated) }
+                main.post { updateResult(text,translated,x,y) }
             } catch(e:Exception) {
-                main.post { updateResult(text,e.message ?: "Không thể dịch") }
+                main.post { updateResult(text,e.message ?: "Không thể dịch",x,y) }
             } finally { busy.set(false) }
         }
     }
 
-    private fun updateResult(original:String,translated:String) {
+    private fun updateResult(original:String,translated:String,x:Int,y:Int) {
         if(resultCard==null) {
             val card=LinearLayout(this).apply {
                 orientation=LinearLayout.VERTICAL; setPadding(16,12,16,12)
@@ -354,7 +369,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
-        hideLens(); closeResult(); removePanel()
+        hideLens(); closeResult(); removePanel(); removeLanguagePanel(); removeBubble()
         bubble?.let { try { wm.removeView(it) } catch (_:Exception) {} }
         display?.release(); reader?.close(); projection?.stop()
         recognizers.forEach { try { it.close() } catch (_:Exception) {} }
