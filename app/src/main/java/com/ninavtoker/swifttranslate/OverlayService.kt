@@ -243,7 +243,7 @@ class OverlayService : Service() {
         if (reader==null) { Toast.makeText(this,"Chưa có phiên chụp màn hình.",Toast.LENGTH_SHORT).show(); return }
         if (lens!=null) return
         lens=LensView(this)
-        lensParams=WindowManager.LayoutParams((76*d).toInt(),(76*d).toInt(),
+        lensParams=WindowManager.LayoutParams((40*d).toInt(),(40*d).toInt(),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT).apply { gravity=Gravity.TOP or Gravity.START }
@@ -253,8 +253,8 @@ class OverlayService : Service() {
 
     private fun moveLens(x:Float,y:Float) {
         lensParams?.let { p ->
-            p.x=(x-38*d).toInt().coerceIn(0,resources.displayMetrics.widthPixels-p.width)
-            p.y=(y-38*d).toInt().coerceIn(0,resources.displayMetrics.heightPixels-p.height)
+            p.x=(x-20*d).toInt().coerceIn(0,resources.displayMetrics.widthPixels-p.width)
+            p.y=(y-20*d).toInt().coerceIn(0,resources.displayMetrics.heightPixels-p.height)
             lens?.let { try { wm.updateViewLayout(it,p) } catch (_:Exception) {} }
         }
         scanAt(x.toInt(),y.toInt())
@@ -363,13 +363,22 @@ class OverlayService : Service() {
     }
 
     private inner class LensView(context:Context):View(context) {
-        private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+        private val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap=Paint.Cap.ROUND; strokeJoin=Paint.Join.ROUND }
         override fun onDraw(canvas:Canvas) {
             val cx=width/2f; val cy=height/2f
-            paint.style=Paint.Style.FILL; paint.color=0xDDFFFFFF.toInt(); canvas.drawCircle(cx,cy,33*d,paint)
-            paint.style=Paint.Style.STROKE; paint.strokeWidth=3*d; paint.color=0xFF547BD8.toInt(); canvas.drawCircle(cx,cy,51*d,paint)
-            paint.style=Paint.Style.FILL; paint.color=0xFF2454B7.toInt(); paint.textSize=20*d
-            canvas.drawText("文",cx-14*d,cy+9*d,paint)
+            // Compact magnifying-glass cursor: transparent lens, blue/cyan rim and short handle.
+            paint.style=Paint.Style.FILL
+            paint.color=0x33242B3A
+            canvas.drawCircle(cx-3*d,cy-3*d,10*d,paint)
+            paint.style=Paint.Style.STROKE
+            paint.strokeWidth=2.5f*d
+            paint.color=0xFF258BFF.toInt()
+            canvas.drawCircle(cx-4*d,cy-4*d,10*d,paint)
+            paint.color=0xFF21D6E8.toInt()
+            canvas.drawArc(cx-14*d,cy-14*d,cx+6*d,cy+6*d,35f,95f,false,paint)
+            paint.strokeWidth=4f*d
+            paint.color=0xFF258BFF.toInt()
+            canvas.drawLine(cx+4*d,cy+4*d,cx+17*d,cy+17*d,paint)
         }
     }
-}
+}}
