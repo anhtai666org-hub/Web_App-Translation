@@ -83,10 +83,20 @@ class OverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "swift.BUBBLE_VISIBILITY") {
+            bubbleVisible = intent.getBooleanExtra("enabled", true)
+            if (bubbleVisible && projection != null && bubble == null) createBubble()
+            if (!bubbleVisible) removeBubble()
+            return START_NOT_STICKY
+        }
         val resultCode = intent?.getIntExtra("resultCode", Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         val data = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("captureData", Intent::class.java)
             else @Suppress("DEPRECATION") intent?.getParcelableExtra("captureData")
-        if (data != null && projection == null) startCapture(resultCode, data)
+        if (data != null && projection == null) {
+            startCapture(resultCode, data)
+            bubbleVisible = intent.getBooleanExtra("showBubble", prefs.getBoolean("bubble_enabled", true))
+            if (bubbleVisible && bubble == null) createBubble()
+        }
         return START_NOT_STICKY
     }
 
@@ -225,24 +235,72 @@ class OverlayService : Service() {
 
     private fun showControlPanel() {
         if (panel != null) { removePanel(); return }
-        val root = FrameLayout(this).apply { setBackgroundColor(0x66000000); setOnClickListener { removePanel() } }
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(0x77000000)
+            setOnClickListener { removePanel() }
+        }
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding((18*d).toInt(),(12*d).toInt(),(18*d).toInt(),(12*d).toInt())
-            background = GradientDrawable().apply { setColor(0xF21A1B20.toInt()); cornerRadius = 24*d; setStroke((1*d).toInt(),0xFF59667C.toInt()) }
+            orientation = LinearLayout.VERTICAL
+            setPadding((14*d).toInt(),(12*d).toInt(),(14*d).toInt(),(12*d).toInt())
+            background = GradientDrawable().apply { setColor(0xF21A1B20.toInt()); cornerRadius = 25*d; setStroke((1*d).toInt(),0xFF59667C.toInt()) }
             isClickable = true
         }
-        fun row(value:String, callback:()->Unit) = TextView(this).apply { text=value; textSize=15f; setTextColor(Color.WHITE); gravity=Gravity.CENTER; setPadding((12*d).toInt(),(12*d).toInt(),(12*d).toInt(),(12*d).toInt()); setOnClickListener { callback() } }
+        fun control(label:String, color:Int, callback:()->Unit) = TextView(this).apply {
+            text=label; textSize=17f; gravity=Gravity.CENTER; setTextColor(Color.WHITE)
+            background=GradientDrawable().apply{cornerRadius=18*d;setColor(color)}
+            setPadding((12*d).toInt(),(12*d).toInt(),(12*d).toInt(),(12*d).toInt())
+            setOnClickListener{callback()}
+        }
         val langs=listOf("Tiếng Việt","Tiếng Nhật","Tiếng Anh","Tiếng Trung")
         val from=prefs.getInt("lang_from",0); val to=prefs.getInt("lang_to",1)
-        box.addView(row("${langs[from]}    ⇄    ${langs[to]}") {
-            val a=prefs.getInt("lang_from",0); val b=prefs.getInt("lang_to",1)
-            prefs.edit().putInt("lang_from",b).putInt("lang_to",a).apply(); removePanel()
-        })
-        box.addView(row("⏻  Tắt dịch màn hình") { prefs.edit().putBoolean("overlay_on",false).apply(); removePanel(); stopSelf() })
-        box.addView(row("⌂  Về Swift Translate") { removePanel(); startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) })
-        root.addView(box,FrameLayout.LayoutParams((min(300*d,resources.displayMetrics.widthPixels-32*d)).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,Gravity.CENTER))
+        box.addView(control("${langs[from]}     ⇄     ${langs[to]}",0xFF242C3A.toInt()){showLanguagePicker()})
+        val actions=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setPadding(0,(10*d).toInt(),0,0)}
+        actions.addView(control("⏻",0xFF713344.toInt()){prefs.edit().putBoolean("overlay_on",false).apply();removePanel();stopSelf()},LinearLayout.LayoutParams(0,(48*d).toInt(),1f))
+        actions.addView(control("⌂",0xFF343943.toInt()){removePanel();startActivity(Intent(this@OverlayService,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))},LinearLayout.LayoutParams(0,(48*d).toInt(),1f).apply{leftMargin=(8*d).toInt()})
+        actions.addView(control("×",0xFF344B82.toInt()){removePanel()},LinearLayout.LayoutParams(0,(48*d).toInt(),1f).apply{leftMargin=(8*d).toInt()})
+        box.addView(actions)
+        root.addView(box,FrameLayout.LayoutParams((min(330*d,resources.displayMetrics.widthPixels-28*d)).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,Gravity.CENTER))
         val p=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT)
-        panel=root; wm.addView(root,p)
+        panel=root;wm.addView(root,p)
+    }
+
+    private fun showLanguagePicker() {
+        removePanel()
+        if(languagePanel!=null){removeLanguagePanel();return}
+        val root=FrameLayout(this).apply{setBackgroundColor(0x88000000.toInt());setOnClickListener{removeLanguagePanel()}}
+        val box=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;setPadding((18*d).toInt(),(16*d).toInt(),(18*d).toInt(),(16*d).toInt())
+            background=GradientDrawable().apply{setColor(0xFF1A2029.toInt());cornerRadius=24*d;setStroke(1*d,0xFF53617A.toInt())};isClickable=true
+        }
+        val langs=listOf("Tiếng Việt","Tiếng Nhật","Tiếng Anh","Tiếng Trung")
+        val codes=listOf("vi","ja","en","zh")
+        fun title(t:String)=TextView(this).apply{text=t;textSize=13f;setTextColor(0xFF9EAABD.toInt());setPadding(0,(8*d).toInt(),0,(5*d).toInt())}
+        fun options(source:Boolean){
+            val current=prefs.getInt(if(source)"lang_from" else "lang_to",if(source)0 else 1)
+            box.addView(title(if(source)"DỊCH TỪ" else "DỊCH SANG"))
+            val grid=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+            langs.forEachIndexed{i,name->
+                val other=prefs.getInt(if(source)"lang_to" else "lang_from",if(source)0 else 1)
+                val b=TextView(this).apply{
+                    text=name;gravity=Gravity.CENTER;textSize=11f;setTextColor(Color.WHITE)
+                    background=GradientDrawable().apply{cornerRadius=12*d;setColor(if(i==current)0xFF304D91.toInt() else 0xFF2A303A.toInt());if(i==other)setStroke(1*d,0xFF4A4F59.toInt())}
+                    alpha=if(i==other).4f else 1f
+                    layoutParams=LinearLayout.LayoutParams(0,(44*d).toInt(),1f).apply{if(i>0)leftMargin=(4*d).toInt()}
+                    setOnClickListener{
+                        if(i==other)return@setOnClickListener
+                        prefs.edit().putInt(if(source)"lang_from" else "lang_to",i).apply()
+                        prefs.edit().putString("overlay_pair","${codes[prefs.getInt("lang_from",0)]}-${codes[prefs.getInt("lang_to",1)]}").apply()
+                        removeLanguagePanel();showControlPanel()
+                    }
+                };grid.addView(b)
+            };box.addView(grid)
+        }
+        box.addView(TextView(this).apply{text="Chọn ngôn ngữ";textSize=18f;setTextColor(Color.WHITE)})
+        options(true);options(false)
+        box.addView(TextView(this).apply{text="Đóng";gravity=Gravity.CENTER;textSize=14f;setTextColor(0xFF9DB8FF.toInt());setPadding(0,(14*d).toInt(),0,0);setOnClickListener{removeLanguagePanel()}})
+        root.addView(box,FrameLayout.LayoutParams((min(350*d,resources.displayMetrics.widthPixels-28*d)).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,Gravity.CENTER))
+        val lp=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT)
+        languagePanel=root;wm.addView(root,lp)
     }
     private fun removePanel() {
         panel?.let { try { wm.removeView(it) } catch (_:Exception) {} }
