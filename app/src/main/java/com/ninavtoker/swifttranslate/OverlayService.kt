@@ -51,6 +51,7 @@ class OverlayService : Service() {
     private var panel: View? = null
     private var downRawX = 0f
     private var downRawY = 0f
+    private var downAt = 0L
     private var startX = 0
     private var startY = 0
     private var moved = false
@@ -117,19 +118,19 @@ class OverlayService : Service() {
 
     private fun createBubble() {
         val view = TextView(this).apply {
-            text = "文A"; textSize = 22f; gravity = Gravity.CENTER
+            text = "文A"; textSize = 17f; gravity = Gravity.CENTER
             setTextColor(0xFF2856D8.toInt())
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE); setStroke((3*d).toInt(), 0xFF344D75.toInt()) }
             elevation = 12*d
         }
         bubble = view
         val width = resources.displayMetrics.widthPixels
-        val p = WindowManager.LayoutParams((70*d).toInt(), (70*d).toInt(),
+        val p = WindowManager.LayoutParams((48*d).toInt(), (48*d).toInt(),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = if (prefs.getString("side","right") == "left") (8*d).toInt() else width - (78*d).toInt()
+            x = if (prefs.getString("side","right") == "left") (6*d).toInt() else width - (54*d).toInt()
             y = resources.displayMetrics.heightPixels / 2
         }
         bubbleParams = p
@@ -137,6 +138,7 @@ class OverlayService : Service() {
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     touchActivity()
+                    downAt = SystemClock.elapsedRealtime()
                     downRawX = event.rawX; downRawY = event.rawY; startX = p.x; startY = p.y
                     moved = false; movingBubble = false
                     true
@@ -146,7 +148,7 @@ class OverlayService : Service() {
                     val dy = event.rawY - downRawY
                     if (!moved && abs(dx) + abs(dy) > 12*d) {
                         moved = true
-                        if (SystemClock.elapsedRealtime() - lastInteraction > 1000) movingBubble = true
+                        if (SystemClock.elapsedRealtime() - downAt >= 1000) movingBubble = true
                         else showLens(downRawX, downRawY)
                     }
                     if (moved && movingBubble) {
@@ -196,7 +198,7 @@ class OverlayService : Service() {
         val view = bubble ?: return
         val p = bubbleParams ?: return
         collapsed = false
-        p.width = (70*d).toInt(); p.height = (70*d).toInt()
+        p.width = (48*d).toInt(); p.height = (48*d).toInt()
         p.x = if (p.x < resources.displayMetrics.widthPixels/2) (8*d).toInt() else resources.displayMetrics.widthPixels-p.width-(8*d).toInt()
         view.text = "文A"
         view.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE); setStroke((3*d).toInt(),0xFF344D75.toInt()) }
@@ -213,33 +215,25 @@ class OverlayService : Service() {
 
     private fun showControlPanel() {
         if (panel != null) { removePanel(); return }
+        val root = FrameLayout(this).apply { setBackgroundColor(0x66000000); setOnClickListener { removePanel() } }
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(16,12,16,12)
-            background = GradientDrawable().apply { setColor(0xF21A1B20.toInt()); cornerRadius = 24*d; setStroke(1,0xFF59667C.toInt()) }
+            orientation = LinearLayout.VERTICAL; setPadding((18*d).toInt(),(12*d).toInt(),(18*d).toInt(),(12*d).toInt())
+            background = GradientDrawable().apply { setColor(0xF21A1B20.toInt()); cornerRadius = 24*d; setStroke((1*d).toInt(),0xFF59667C.toInt()) }
+            isClickable = true
         }
-        fun row(value: String, callback: () -> Unit) = TextView(this).apply {
-            text=value; textSize=15f; setTextColor(Color.WHITE); gravity=Gravity.CENTER
-            setPadding(12,13,12,13); setOnClickListener { callback() }
-        }
-        box.addView(row("Tiếng Việt    ⇄    Tiếng Nhật") {
-            val pair=prefs.getString("overlay_pair","vi-ja")
-            prefs.edit().putString("overlay_pair",if(pair=="vi-ja")"ja-vi" else "vi-ja").apply()
-            Toast.makeText(this,if(pair=="vi-ja")"Nhật → Việt" else "Việt → Nhật",Toast.LENGTH_SHORT).show()
+        fun row(value:String, callback:()->Unit) = TextView(this).apply { text=value; textSize=15f; setTextColor(Color.WHITE); gravity=Gravity.CENTER; setPadding((12*d).toInt(),(12*d).toInt(),(12*d).toInt(),(12*d).toInt()); setOnClickListener { callback() } }
+        val langs=listOf("Tiếng Việt","Tiếng Nhật","Tiếng Anh","Tiếng Trung")
+        val from=prefs.getInt("lang_from",0); val to=prefs.getInt("lang_to",1)
+        box.addView(row("${langs[from]}    ⇄    ${langs[to]}") {
+            val a=prefs.getInt("lang_from",0); val b=prefs.getInt("lang_to",1)
+            prefs.edit().putInt("lang_from",b).putInt("lang_to",a).apply(); removePanel()
         })
-        box.addView(row("⏻  Tắt dịch màn hình") {
-            prefs.edit().putBoolean("overlay_on",false).apply()
-            removePanel(); stopSelf()
-        })
-        box.addView(row("⌂  Về Swift Translate") {
-            removePanel()
-            startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
-        })
-        val p=WindowManager.LayoutParams((260*d).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT)
-        p.gravity=Gravity.CENTER
-        panel=box; wm.addView(box,p)
+        box.addView(row("⏻  Tắt dịch màn hình") { prefs.edit().putBoolean("overlay_on",false).apply(); removePanel(); stopSelf() })
+        box.addView(row("⌂  Về Swift Translate") { removePanel(); startActivity(Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) })
+        root.addView(box,FrameLayout.LayoutParams((min(300*d,resources.displayMetrics.widthPixels-32*d)).toInt(),WindowManager.LayoutParams.WRAP_CONTENT,Gravity.CENTER))
+        val p=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT)
+        panel=root; wm.addView(root,p)
     }
-
     private fun removePanel() {
         panel?.let { try { wm.removeView(it) } catch (_:Exception) {} }
         panel=null
