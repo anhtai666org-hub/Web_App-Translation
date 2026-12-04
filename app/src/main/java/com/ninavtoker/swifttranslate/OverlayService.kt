@@ -95,7 +95,7 @@ class OverlayService : Service() {
             else @Suppress("DEPRECATION") intent?.getParcelableExtra("captureData")
         if (data != null && projection == null) {
             startCapture(resultCode, data)
-            bubbleVisible = intent.getBooleanExtra("showBubble", prefs.getBoolean("bubble_enabled", true))
+            bubbleVisible = intent?.getBooleanExtra("showBubble", prefs.getBoolean("bubble_enabled", true)) ?: prefs.getBoolean("bubble_enabled", true)
             if (bubbleVisible && bubble == null) createBubble()
         }
         return START_NOT_STICKY
@@ -423,8 +423,8 @@ class OverlayService : Service() {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT).apply {
                 gravity=Gravity.TOP or Gravity.START
-                x=(x-170*d).toInt().coerceIn((8*d).toInt(),(resources.displayMetrics.widthPixels-348*d).toInt().coerceAtLeast((8*d).toInt()))
-                y=(y+26*d).toInt().coerceIn((36*d).toInt(),(resources.displayMetrics.heightPixels-190*d).toInt().coerceAtLeast((36*d).toInt()))
+                this.x=(x-170*d).toInt().coerceIn((8*d).toInt(),(resources.displayMetrics.widthPixels-348*d).toInt().coerceAtLeast((8*d).toInt()))
+                this.y=(y+26*d).toInt().coerceIn((36*d).toInt(),(resources.displayMetrics.heightPixels-190*d).toInt().coerceAtLeast((36*d).toInt()))
             }
             card.setOnTouchListener { _,event ->
                 if(event.action==MotionEvent.ACTION_OUTSIDE){closeResult();true}else false
