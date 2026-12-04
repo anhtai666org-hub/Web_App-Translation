@@ -90,6 +90,15 @@ class OverlayService : Service() {
             if (!bubbleVisible) removeBubble()
             return START_NOT_STICKY
         }
+        if (intent?.action == "swift.BUBBLE_SIDE") {
+            val side=intent.getStringExtra("side") ?: "right"
+            prefs.edit().putString("side",side).apply()
+            bubbleParams?.let { p ->
+                p.x=if(side=="left") (if(collapsed)0 else 8*d.toInt()) else resources.displayMetrics.widthPixels-p.width-(if(collapsed)0 else 8*d.toInt())
+                bubble?.let { try { wm.updateViewLayout(it,p) } catch (_:Exception) {} }
+            }
+            return START_NOT_STICKY
+        }
         val resultCode = intent?.getIntExtra("resultCode", Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         val data = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra("captureData", Intent::class.java)
             else @Suppress("DEPRECATION") intent?.getParcelableExtra("captureData")
