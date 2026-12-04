@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
             val a=prefs.getInt("lang_from",0).coerceIn(0,3);val b=prefs.getInt("lang_to",1).coerceIn(0,3)
             return JSONObject().put("source",codes[a]).put("target",codes[b]).put("overlayOn",prefs.getBoolean("overlay_on",false)).put("theme",if(light())"light" else "dark").toString()
         }
+        @JavascriptInterface fun saveLanguages(source:String,target:String){val a=codes.indexOf(source);val b=codes.indexOf(target);if(a>=0&&b>=0&&a!=b){prefs.edit().putInt("lang_from",a).putInt("lang_to",b).putString("overlay_pair","$source-$target").apply()}}
         @JavascriptInterface fun openSettings(){runOnUiThread{settingsPage()}}
         @JavascriptInterface fun toggleOverlay(){runOnUiThread{toggleOverlayNative()}}
         @JavascriptInterface fun saveKey(key:String){if(key.isNotBlank())SecureKeyStore.save(this@MainActivity,key)}
