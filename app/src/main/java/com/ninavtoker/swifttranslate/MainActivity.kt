@@ -124,7 +124,10 @@ class MainActivity : AppCompatActivity() {
         about.addView(item("@nina_vtoker_nihon"){open("https://www.tiktok.com/@nina_vtoker_nihon")});root.addView(about)
         setContentView(scroll)
     }
-    private fun sendBubbleSetting(v:Boolean){try{startService(Intent(this,OverlayService::class.java).setAction("swift.BUBBLE_VISIBILITY").putExtra("enabled",v))}catch(_:Exception){}}
+    private fun sendBubbleSetting(v:Boolean){
+        if(!prefs.getBoolean("overlay_on",false))return
+        try{startService(Intent(this,OverlayService::class.java).setAction("swift.BUBBLE_VISIBILITY").putExtra("enabled",v))}catch(_:Exception){}
+    }
     private fun document(title:String,body:String){val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(14),dp(20),dp(30));setBackgroundColor(if(light())0xFFF4F5F8.toInt() else 0xFF101114.toInt())};root.addView(item("‹  Quay lại"){settingsPage()});root.addView(txt(title,23f));root.addView(txt(body,14f,if(light())0xFF343A45.toInt() else 0xFFD1D4DB.toInt()));setContentView(ScrollView(this).apply{addView(root)})}
     private fun open(url:String){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}
 
