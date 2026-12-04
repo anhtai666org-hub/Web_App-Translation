@@ -5,212 +5,196 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.view.View
+import android.webkit.*
+import android.view.Gravity
 import android.widget.*
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
     private val prefs by lazy { getSharedPreferences("swift_settings", MODE_PRIVATE) }
-    private lateinit var page: LinearLayout
-    private val captureCode = 812
-
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); home() }
-
+    private val captureCode=812
+    private lateinit var web:WebView
+    private val codes=listOf("vi","ja","en","zh")
+    private val names=listOf("Tiếng Việt","Tiếng Nhật","Tiếng Anh","Tiếng Trung")
     private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
-    private fun column(): LinearLayout = LinearLayout(this).apply {
-        orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(18),dp(20),dp(28));setBackgroundColor(0xFF0D0F14.toInt())
-    }
-    private fun label(value:String,size:Float=15f,color:Int=0xFFF3F4F7.toInt())=
-        TextView(this).apply{text=value;textSize=size;setTextColor(color);setPadding(0,dp(7),0,dp(7))}
-    private fun action(value:String,onClick:()->Unit):TextView=TextView(this).apply{
-        text=value;textSize=15f;gravity=android.view.Gravity.CENTER;setTextColor(0xFFF5F6FA.toInt())
-        setPadding(dp(16),dp(15),dp(16),dp(15))
-        background=android.graphics.drawable.GradientDrawable().apply{setColor(0xFF1B1E26.toInt());cornerRadius=dp(18).toFloat();setStroke(dp(1),0xFF303643.toInt())}
-        isClickable=true;setOnClickListener{onClick()}
-    }
-    private fun show(view:View){setContentView(ScrollView(this).apply{isFillViewport=true;addView(view)})}
+    private fun light()=when(prefs.getInt("theme",2)){1->true;0->(resources.configuration.uiMode and 0x30)==0x10;else->false}
 
+    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);home()}
     private fun home(){
-        page=column()
-        val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
-        header.addView(label("✦",25f,0xFF8EAFFF.toInt()),LinearLayout.LayoutParams(dp(40),-2))
-        header.addView(label("Swift Translate",25f,0xFFF5F6FA.toInt()),LinearLayout.LayoutParams(0,-2,1f))
-        header.addView(action("⚙"){settings()},LinearLayout.LayoutParams(dp(54),dp(48)))
-        page.addView(header)
-        val enabled=prefs.getBoolean("overlay_on",false)
-        val hero=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL;gravity=android.view.Gravity.CENTER;setPadding(dp(18),dp(22),dp(18),dp(22))
-            background=android.graphics.drawable.GradientDrawable().apply{setColor(if(enabled)0xFF123A32.toInt() else 0xFF351D25.toInt());cornerRadius=dp(28).toFloat()}
+        web=WebView(this).apply{
+            setBackgroundColor(if(light())0xFFF4F6FA.toInt() else 0xFF0B0E12.toInt())
+            settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.allowFileAccess=true
+            webChromeClient=WebChromeClient();webViewClient=WebViewClient()
+            addJavascriptInterface(Bridge(),"AndroidBridge")
+            loadUrl("file:///android_asset/index.html")
         }
-        hero.addView(label("DỊCH MÀN HÌNH",12f,0xFFB7C5C7.toInt()).apply{gravity=android.view.Gravity.CENTER})
-        val power=TextView(this).apply{
-            text="⏻";textSize=52f;gravity=android.view.Gravity.CENTER;setTextColor(-1)
-            background=android.graphics.drawable.GradientDrawable().apply{shape=android.graphics.drawable.GradientDrawable.OVAL;setColor(if(enabled)0xFF28B987.toInt() else 0xFFB94D5C.toInt())}
-            layoutParams=LinearLayout.LayoutParams(dp(112),dp(112)).apply{gravity=android.view.Gravity.CENTER;topMargin=dp(12);bottomMargin=dp(12)}
-            setOnClickListener{toggleOverlay()}
+        setContentView(web)
+    }
+    inner class Bridge {
+        @JavascriptInterface fun getState():String{
+            val a=prefs.getInt("lang_from",0).coerceIn(0,3);val b=prefs.getInt("lang_to",1).coerceIn(0,3)
+            return JSONObject().put("source",codes[a]).put("target",codes[b]).put("overlayOn",prefs.getBoolean("overlay_on",false)).put("theme",if(light())"light" else "dark").toString()
         }
-        hero.addView(power)
-        hero.addView(action(if(enabled)"●  BẬT" else "●  TẮT"){toggleOverlay()})
-        hero.addView(label(if(enabled)"Đang dịch" else "Đã ngừng",21f,0xFFF5F6FA.toInt()).apply{gravity=android.view.Gravity.CENTER})
-        hero.addView(label(if(enabled)"Kéo bong bóng đến văn bản để dịch" else "Chế độ dịch màn hình đang tắt",13f,0xFFB5BAC4.toInt()).apply{gravity=android.view.Gravity.CENTER})
-        page.addView(hero,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(18)})
-        val pair=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER}
-        val langs=listOf("Tiếng Việt","Tiếng Nhật","Tiếng Anh","Tiếng Trung")
-        val from=prefs.getInt("lang_from",0);val to=prefs.getInt("lang_to",1)
-        pair.addView(action(langs[from]){chooseLanguage(true)},LinearLayout.LayoutParams(0,dp(62),1f))
-        pair.addView(action("⇄"){swapLanguages()},LinearLayout.LayoutParams(dp(58),dp(58)).apply{leftMargin=dp(8);rightMargin=dp(8)})
-        pair.addView(action(langs[to]){chooseLanguage(false)},LinearLayout.LayoutParams(0,dp(62),1f))
-        page.addView(pair,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(16)})
-        page.addView(action("Dịch văn bản  ›"){textTranslator()},LinearLayout.LayoutParams(-1,dp(58)).apply{topMargin=dp(16)})
-        page.addView(action("Cài đặt"){settings()},LinearLayout.LayoutParams(-1,dp(58)).apply{topMargin=dp(10)})
-        page.addView(label("V26.12.4",12f,0xFF777D88.toInt()))
-        show(page)
+        @JavascriptInterface fun openSettings(){runOnUiThread{settingsPage()}}
+        @JavascriptInterface fun toggleOverlay(){runOnUiThread{toggleOverlayNative()}}
+        @JavascriptInterface fun saveKey(key:String){if(key.isNotBlank())SecureKeyStore.save(this@MainActivity,key)}
+        @JavascriptInterface fun clearKey(){SecureKeyStore.clear(this@MainActivity)}
+        @JavascriptInterface fun translate(text:String,source:String,target:String):String=try{
+            val map=mapOf("vi" to "Vietnamese","ja" to "Japanese","en" to "English","zh" to "Chinese")
+            val translated=TranslationClient.translate(SecureKeyStore.read(this@MainActivity),text,map[source]?:source,map[target]?:target)
+            JSONObject().put("ok",true).put("translation",translated).toString()
+        }catch(e:Exception){JSONObject().put("ok",false).put("error",e.message?:"Không thể dịch").toString()}
     }
-
-    private fun chooseLanguage(source:Boolean){
-        val langs=arrayOf("Tiếng Việt","Tiếng Nhật","Tiếng Anh","Tiếng Trung")
-        val key=if(source)"lang_from" else "lang_to"
-        val other=prefs.getInt(if(source)"lang_to" else "lang_from",if(source)1 else 0)
-        val available=langs.indices.filter{it!=other}
-        androidx.appcompat.app.AlertDialog.Builder(this).setTitle(if(source)"Dịch từ" else "Dịch sang")
-            .setItems(available.map{langs[it]}.toTypedArray()){_,which->prefs.edit().putInt(key,available[which]).apply();home()}.show()
-    }
-    private fun swapLanguages(){val a=prefs.getInt("lang_from",0);val b=prefs.getInt("lang_to",1);prefs.edit().putInt("lang_from",b).putInt("lang_to",a).apply();home()}
-
-    private fun toggleOverlay() {
-        if(prefs.getBoolean("overlay_on",false)) {
-            stopService(Intent(this,OverlayService::class.java))
-            prefs.edit().putBoolean("overlay_on",false).apply(); home(); return
+    private fun toggleOverlayNative(){
+        if(prefs.getBoolean("overlay_on",false)){
+            stopService(Intent(this,OverlayService::class.java));prefs.edit().putBoolean("overlay_on",false).apply();refreshState();return
         }
-        if(!Settings.canDrawOverlays(this)) {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))
-            Toast.makeText(this,"Cấp quyền hiển thị trên ứng dụng khác, rồi bật lại.",Toast.LENGTH_LONG).show(); return
-        }
-        val manager=getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
-        startActivityForResult(manager.createScreenCaptureIntent(),captureCode)
+        if(!Settings.canDrawOverlays(this)){startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")));Toast.makeText(this,"Hãy cấp quyền hiển thị trên ứng dụng khác rồi bật lại.",Toast.LENGTH_LONG).show();return}
+        val pm=getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+        startActivityForResult(pm.createScreenCaptureIntent(),captureCode)
     }
+    private fun refreshState(){if(::web.isInitialized)web.post{web.evaluateJavascript("try{let s=JSON.parse(AndroidBridge.getState());screenOn=s.overlayOn;paintScreen();document.documentElement.dataset.theme=s.theme}catch(e){}",null)}}
+    @Deprecated("MediaProjection consent")
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){super.onActivityResult(requestCode,resultCode,data);if(requestCode==captureCode){
+        if(resultCode==Activity.RESULT_OK&&data!=null){val i=Intent(this,OverlayService::class.java).putExtra("resultCode",resultCode).putExtra("captureData",data).putExtra("showBubble",prefs.getBoolean("bubble_enabled",true));ContextCompat.startForegroundService(this,i);prefs.edit().putBoolean("overlay_on",true).apply()}
+        refreshState()
+    }}
 
-    @Deprecated("MediaProjection consent result")
-    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
-        super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode==captureCode && resultCode==Activity.RESULT_OK && data!=null) {
-            val service=Intent(this,OverlayService::class.java).putExtra("resultCode",resultCode).putExtra("captureData",data)
-            ContextCompat.startForegroundService(this,service)
-            prefs.edit().putBoolean("overlay_on",true).apply(); home()
-        }
+    private fun panelCard():LinearLayout=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(14),dp(16),dp(14));background=shape(if(light())Color.WHITE else 0xFF1B1B1F.toInt(),22,if(light())0xFFE1E4EA.toInt() else 0xFF303036.toInt())}
+    private fun shape(color:Int,r:Int=18,stroke:Int=0)=GradientDrawable().apply{setColor(color);cornerRadius=dp(r).toFloat();if(stroke!=0)setStroke(dp(1),stroke)}
+    private fun txt(s:String,size:Float=14f,color:Int=if(light())0xFF252A33.toInt() else Color.WHITE)=TextView(this).apply{text=s;textSize=size;setTextColor(color);setPadding(0,dp(4),0,dp(4))}
+    private fun heading(s:String)=txt(s,12f,0xFF929AA6.toInt()).apply{setPadding(dp(4),dp(18),dp(4),dp(8))}
+    private fun item(title:String,sub:String?=null,click:()->Unit):LinearLayout=LinearLayout(this).apply{
+        orientation=LinearLayout.VERTICAL;isClickable=true;setPadding(dp(2),dp(9),dp(2),dp(9));setOnClickListener{click()}
+        addView(txt(title,15f));if(sub!=null)addView(txt(sub,12f,0xFF929AA6.toInt()))
     }
-
-    private fun settings() {
-        page=column()
-        page.addView(action("←  Quay lại"){home()})
-        page.addView(label("Cài đặt",26f))
-        page.addView(label("BONG BÓNG NỔI",12f,0xFF9BA3B2.toInt()))
-        page.addView(action(if(prefs.getBoolean("overlay_on",false)) "Đang bật · Chạm để tắt" else "Đang tắt · Chạm để bật"){toggleOverlay()})
-        page.addView(label("Vị trí bong bóng"))
-        val sides=RadioGroup(this).apply{orientation=RadioGroup.HORIZONTAL}
-        val left=RadioButton(this).apply{text="Trái";id=View.generateViewId()}
-        val right=RadioButton(this).apply{text="Phải";id=View.generateViewId()}
-        sides.addView(left);sides.addView(right);sides.check(if(prefs.getString("side","right")=="left")left.id else right.id)
-        sides.setOnCheckedChangeListener{_,id->prefs.edit().putString("side",if(id==left.id)"left" else "right").apply()}
-        page.addView(sides)
-        page.addView(label("VĂN BẢN DỊCH",12f,0xFF9BA3B2.toInt()))
-        val weights=RadioGroup(this).apply{orientation=RadioGroup.HORIZONTAL}
-        listOf("Tiêu chuẩn","Đậm","Nhấn mạnh").forEachIndexed{i,s->val b=RadioButton(this).apply{text=s;id=View.generateViewId()};weights.addView(b);if(prefs.getInt("weight",0)==i)weights.check(b.id);b.setOnClickListener{prefs.edit().putInt("weight",i).apply()}}
-        page.addView(weights)
-        page.addView(label("CHỦ ĐỀ LỚP PHỦ",12f,0xFF9BA3B2.toInt()))
-        val themes=RadioGroup(this).apply{orientation=RadioGroup.HORIZONTAL}
-        listOf("Hệ thống","Sáng","Tối").forEachIndexed{i,s->val b=RadioButton(this).apply{text=s;id=View.generateViewId()};themes.addView(b);if(prefs.getInt("theme",2)==i)themes.check(b.id);b.setOnClickListener{prefs.edit().putInt("theme",i).apply()}}
-        page.addView(themes)
-        page.addView(label("GEMINI API KEY",12f,0xFF9BA3B2.toInt()))
-        page.addView(label("API Key được mã hóa bằng Android Keystore. Lưu Key mới sẽ thay thế Key cũ.",13f,0xFFADB3BE.toInt()))
-        val key=EditText(this).apply{hint="Nhập Gemini API Key";setSingleLine(true);inputType=129;setTextColor(-1);setHintTextColor(0xFF858B96.toInt())}
-        page.addView(key)
-        page.addView(action("Lưu API Key mới"){if(key.text.isNullOrBlank())Toast.makeText(this,"Hãy nhập API Key.",Toast.LENGTH_SHORT).show()else{SecureKeyStore.save(this,key.text.toString());key.text.clear();Toast.makeText(this,"Đã thay API Key cũ.",Toast.LENGTH_SHORT).show()}})
-        page.addView(action("Xóa API Key"){SecureKeyStore.clear(this);Toast.makeText(this,"Đã xóa API Key.",Toast.LENGTH_SHORT).show()})
-        page.addView(label("QUYỀN TRUY CẬP",12f,0xFF9BA3B2.toInt()))
-        page.addView(action("Mở cài đặt Trợ năng"){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
-        page.addView(action("Quản lý quyền Overlay"){startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))})
-        page.addView(label("GIỚI THIỆU",12f,0xFF9BA3B2.toInt()))
-        page.addView(label("Phiên bản                                      V26.12.4",14f))
-        page.addView(action("Ủng hộ Github của tác giả"){open("https://github.com/anhtai666org-hub/Web_App-Translation")})
-        page.addView(action("Chính sách bảo mật"){document("Chính sách bảo mật",privacy)})
-        page.addView(action("Điều khoản dịch vụ"){document("Điều khoản dịch vụ",terms)})
-        page.addView(action("Giấy phép MIT"){open("https://opensource.org/license/mit")})
-        page.addView(action("@ninavtokervietnam"){open("https://www.tiktok.com/@ninavtokervietnam")})
-        page.addView(action("@nina_vtoker_nihon"){open("https://www.tiktok.com/@nina_vtoker_nihon")})
-        show(page)
+    private fun segments(labels:List<String>,chosen:Int,callback:(Int)->Unit):LinearLayout=LinearLayout(this).apply{
+        orientation=LinearLayout.HORIZONTAL
+        labels.forEachIndexed{i,s->addView(TextView(this@MainActivity).apply{
+            text=s;textSize=12f;gravity=Gravity.CENTER;setPadding(dp(3),dp(12),dp(3),dp(12))
+            setTextColor(if(i==chosen)0xFFE8EEFF.toInt() else 0xFFB8BEC9.toInt())
+            background=shape(if(i==chosen)0xFF25345D.toInt() else if(light())0xFFF0F2F6.toInt() else 0xFF25252A.toInt(),28,if(i==chosen)0xFF83A7FF.toInt() else 0)
+            layoutParams=LinearLayout.LayoutParams(0,dp(42),1f).apply{if(i>0)leftMargin=dp(5)}
+            setOnClickListener{callback(i)}
+        })}
     }
+    private fun settingsPage(){
+        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(10),dp(18),dp(30));setBackgroundColor(if(light())0xFFF4F5F8.toInt() else 0xFF101114.toInt())}
+        val scroll=ScrollView(this).apply{isFillViewport=true;addView(root)}
+        val top=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        top.addView(TextView(this).apply{text="‹";textSize=32f;gravity=Gravity.CENTER;setTextColor(if(light())Color.DKGRAY else Color.WHITE);background=shape(if(light())0xFFE9EBF0.toInt() else 0xFF24252B.toInt(),40);layoutParams=LinearLayout.LayoutParams(dp(48),dp(48));setOnClickListener{home()}})
+        top.addView(txt("Cài đặt",20f).apply{gravity=Gravity.CENTER},LinearLayout.LayoutParams(0,-2,1f));top.addView(Space(this),LinearLayout.LayoutParams(dp(48),dp(48)));root.addView(top)
 
-    private fun textTranslator() {
-        val box=EditText(this).apply{hint="Nhập văn bản cần dịch";minLines=4;gravity=android.view.Gravity.TOP;setTextColor(-1)}
-        val langs=listOf("Tiếng Việt","Tiếng Nhật","Tiếng Anh","Tiếng Trung")
-        val from=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,langs)}
-        val to=Spinner(this).apply{adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,langs);setSelection(1)}
-        val output=label("",17f)
-        val layout=column();layout.addView(action("←  Quay lại"){home()});layout.addView(label("Dịch văn bản",24f));layout.addView(from);layout.addView(to);layout.addView(box)
-        layout.addView(action("Dịch"){val input=box.text.toString();if(input.isNotBlank()){output.text="Đang dịch…";Thread{try{val result=TranslationClient.translate(SecureKeyStore.read(this),input,langs[from.selectedItemPosition],langs[to.selectedItemPosition]);runOnUiThread{output.text=result}}catch(e:Exception){runOnUiThread{output.text=e.message}}}.start()}})
-        layout.addView(output);show(layout)
+        root.addView(heading("BONG BÓNG NỔI"))
+        val bubble=panelCard();val line=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        val words=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
+        words.addView(txt("Bong bóng nổi",15f));words.addView(txt("Kéo qua văn bản để dịch",12f,0xFF929AA6.toInt()))
+        line.addView(words);line.addView(Switch(this).apply{isChecked=prefs.getBoolean("bubble_enabled",true);setOnCheckedChangeListener{_,v->prefs.edit().putBoolean("bubble_enabled",v).apply();sendBubbleSetting(v)}})
+        bubble.addView(line);root.addView(bubble)
+
+        root.addView(heading("GIAO DIỆN"));val ui=panelCard()
+        ui.addView(txt("Vị trí bong bóng"));ui.addView(segments(listOf("Trái","Phải"),if(prefs.getString("side","right")=="left")0 else 1){prefs.edit().putString("side",if(it==0)"left" else "right").apply()})
+        ui.addView(txt("Văn bản dịch",14f).apply{setPadding(0,dp(15),0,dp(5))});ui.addView(segments(listOf("Tiêu chuẩn","Đậm","Nhấn mạnh"),prefs.getInt("weight",0)){prefs.edit().putInt("weight",it).apply()})
+        ui.addView(txt("Chủ đề lớp phủ",14f).apply{setPadding(0,dp(15),0,dp(5))});ui.addView(segments(listOf("Hệ thống","Sáng","Tối"),prefs.getInt("theme",2)){prefs.edit().putInt("theme",it).apply();settingsPage()})
+        root.addView(ui)
+
+        root.addView(heading("API KEY"));val keyCard=panelCard()
+        keyCard.addView(txt("Gemini API Key",15f));keyCard.addView(txt("Khóa được mã hóa bằng Android Keystore. Lưu khóa mới sẽ thay thế khóa cũ.",12f,0xFF929AA6.toInt()))
+        val key=EditText(this).apply{hint="Nhập API Key mới";setSingleLine(true);inputType=129;setTextColor(if(light())Color.BLACK else Color.WHITE);setHintTextColor(0xFF929AA6.toInt());background=shape(if(light())0xFFF2F4F7.toInt() else 0xFF111318.toInt(),12)}
+        keyCard.addView(key,LinearLayout.LayoutParams(-1,dp(50)).apply{topMargin=dp(10)})
+        keyCard.addView(item("Lưu API Key mới"){if(key.text.isNullOrBlank())Toast.makeText(this,"Nhập API Key trước nhé.",Toast.LENGTH_SHORT).show()else{SecureKeyStore.save(this,key.text.toString());key.text.clear();Toast.makeText(this,"Đã thay API Key cũ.",Toast.LENGTH_SHORT).show()}})
+        keyCard.addView(item("Xóa API Key"){SecureKeyStore.clear(this);Toast.makeText(this,"Đã xóa API Key.",Toast.LENGTH_SHORT).show()});root.addView(keyCard)
+
+        root.addView(heading("QUYỀN TRUY CẬP"));val perms=panelCard()
+        perms.addView(item("Trợ năng","Cho phép thao tác văn bản khi ứng dụng hỗ trợ"){startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))})
+        perms.addView(item("Hiển thị trên ứng dụng khác"){startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:$packageName")))});root.addView(perms)
+
+        root.addView(heading("GIỚI THIỆU"));val about=panelCard()
+        about.addView(item("Phiên bản","V26.12.4"){})
+        about.addView(item("Ủng hộ Github của tác giả"){open("https://github.com/anhtai666org-hub/Web_App-Translation")})
+        about.addView(item("Chính sách bảo mật"){document("Chính sách bảo mật",privacy)})
+        about.addView(item("Giấy phép MIT"){document("Giấy phép MIT",mit)})
+        about.addView(item("Giới thiệu"){document("Giới thiệu",aboutText)})
+        about.addView(item("@ninavtokervietnam"){open("https://www.tiktok.com/@ninavtokervietnam")})
+        about.addView(item("@nina_vtoker_nihon"){open("https://www.tiktok.com/@nina_vtoker_nihon")});root.addView(about)
+        setContentView(scroll)
     }
-
-    private fun document(title:String,body:String){val p=column();p.addView(action("←  Quay lại"){settings()});p.addView(label(title,24f));p.addView(label(body,14f,0xFFD1D4DB.toInt()));show(p)}
+    private fun sendBubbleSetting(v:Boolean){try{startService(Intent(this,OverlayService::class.java).setAction("swift.BUBBLE_VISIBILITY").putExtra("enabled",v))}catch(_:Exception){}}
+    private fun document(title:String,body:String){val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(14),dp(20),dp(30));setBackgroundColor(if(light())0xFFF4F5F8.toInt() else 0xFF101114.toInt())};root.addView(item("‹  Quay lại"){settingsPage()});root.addView(txt(title,23f));root.addView(txt(body,14f,if(light())0xFF343A45.toInt() else 0xFFD1D4DB.toInt()));setContentView(ScrollView(this).apply{addView(root)})}
     private fun open(url:String){startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}
 
     private val privacy="""CHÍNH SÁCH BẢO MẬT · SWIFT TRANSLATE
 
-1. Phạm vi và nguyên tắc
-Swift Translate hỗ trợ dịch văn bản do người dùng chủ động nhập hoặc chọn trên màn hình. Ứng dụng không yêu cầu tài khoản và không có máy chủ lưu trữ nội dung dịch do tác giả vận hành.
-
-2. API Key
-Người dùng tự cung cấp Gemini API Key. Key được mã hóa AES-GCM bằng khóa lưu trong Android Keystore; dữ liệu mã hóa được giữ trong vùng lưu trữ riêng của ứng dụng. Khi lưu Key mới, giá trị đã mã hóa trước đó được thay thế. Người dùng có thể xóa Key trong Cài đặt. API Key vẫn được gửi đến Google để xác thực yêu cầu dịch; không chia sẻ Key công khai.
-
-3. Văn bản và hình ảnh màn hình
-Khi dùng dịch văn bản, nội dung nhập được gửi qua HTTPS đến Google Gemini API. Khi dùng dịch màn hình, hình ảnh màn hình được thu nhận qua phiên MediaProjection do Android yêu cầu người dùng xác nhận. Ứng dụng xử lý hình ảnh trên thiết bị để nhận diện chữ; phần văn bản nhận diện được mới được gửi đi dịch. Nội dung người dùng chọn có thể chứa dữ liệu cá nhân. Không chọn mật khẩu, mã xác thực, dữ liệu tài chính hoặc thông tin nhạy cảm.
-
-4. Quyền Android
-Quyền hiển thị trên ứng dụng khác cho phép vẽ bong bóng và khung dịch. MediaProjection cho phép đọc nội dung hình ảnh màn hình trong phiên được người dùng chấp thuận. Quyền Trợ năng chỉ được dùng cho thao tác văn bản mà người dùng chủ động yêu cầu trong phiên bản có hỗ trợ. Người dùng có thể thu hồi các quyền này trong Cài đặt Android.
-
-5. Bên thứ ba
-Nội dung gửi đến Gemini chịu sự điều chỉnh bởi điều khoản và chính sách dữ liệu của Google. Ứng dụng không kiểm soát cách nhà cung cấp bên thứ ba xử lý dữ liệu sau khi nhận yêu cầu.
-
-6. Lưu trữ và xóa
-API Key và tùy chọn ứng dụng được lưu cục bộ. Người dùng có thể xóa Key, tắt dịch màn hình, dừng chia sẻ màn hình, thu hồi quyền hoặc gỡ ứng dụng. Việc gỡ ứng dụng xóa dữ liệu riêng theo cơ chế Android, nhưng không xóa dữ liệu đã được gửi cho nhà cung cấp dịch vụ.
-
-7. Trẻ vị thành niên và chi phí
-Người chưa đủ tuổi cần có sự hướng dẫn của cha mẹ hoặc người giám hộ khi tạo API Key và sử dụng dịch vụ có thể phát sinh chi phí. Người dùng chịu trách nhiệm kiểm tra hạn mức và điều kiện tài khoản Google của mình.
-
-8. Thay đổi chính sách
-Chính sách có thể được cập nhật khi ứng dụng thay đổi chức năng hoặc cách xử lý dữ liệu. Mã nguồn và thông tin phiên bản được công bố tại GitHub:
-https://github.com/anhtai666org-hub/Web_App-Translation
-"""
-    private val terms="""ĐIỀU KHOẢN DỊCH VỤ · SWIFT TRANSLATE
-
 1. Phạm vi
-Swift Translate là công cụ hỗ trợ dịch tự động, không thay thế dịch thuật chuyên nghiệp hoặc tư vấn pháp lý, y tế, tài chính.
+Chính sách mô tả cách Swift Translate xử lý dữ liệu khi người dùng nhập văn bản, dùng dịch màn hình, cấp quyền Trợ năng hoặc gửi nội dung đến Google Gemini.
 
-2. Sử dụng hợp pháp
-Người dùng chỉ được chọn và xử lý nội dung mà mình có quyền truy cập. Không sử dụng ứng dụng để xâm phạm quyền riêng tư, bí mật hoặc quyền của người khác.
+2. Dữ liệu được xử lý
+Ứng dụng có thể xử lý văn bản người dùng nhập, văn bản OCR đọc từ màn hình trong phiên dịch, ngôn ngữ nguồn/đích, Gemini API Key do người dùng cung cấp và các tùy chọn giao diện. Ảnh màn hình chỉ được truy cập trong phiên MediaProjection sau khi Android hiển thị yêu cầu cấp phép và người dùng chấp thuận.
 
-3. Dịch vụ bên thứ ba
-Dịch AI phụ thuộc Google Gemini API, kết nối Internet, API Key và hạn mức của nhà cung cấp. Giá, tính khả dụng và chính sách của Google có thể thay đổi độc lập với ứng dụng.
+3. Mục đích
+Dữ liệu được dùng để dịch, hiển thị kết quả, ghi nhớ cài đặt và vận hành tính năng người dùng chủ động bật. Ứng dụng không chủ đích dùng nội dung dịch để quảng cáo, lập hồ sơ hành vi hoặc bán dữ liệu.
 
-4. Giới hạn kỹ thuật
-OCR có thể nhận diện sai. Một số ứng dụng chặn chụp màn hình, dùng giao diện tùy biến hoặc không cung cấp văn bản cho hệ thống trợ năng. Vì vậy không bảo đảm nhận diện hay dịch được mọi nội dung trên mọi ứng dụng.
+4. Lưu trữ trên thiết bị
+API Key được mã hóa bằng Android Keystore và lưu trong vùng dữ liệu riêng của ứng dụng. Khóa mới thay thế khóa cũ. Người dùng có thể xóa khóa trong Cài đặt. Văn bản OCR được xử lý trong bộ nhớ phục vụ dịch; phiên bản này không có kho lịch sử OCR dài hạn.
 
-5. API Key và phí
-Người dùng tự quản lý API Key, hạn mức, bảo mật và chi phí phát sinh từ Key. Tác giả không chịu trách nhiệm cho việc Key bị người dùng tự chia sẻ hoặc lạm dụng.
+5. Chia sẻ với Google
+Khi yêu cầu dịch, văn bản nguồn, ngôn ngữ nguồn/đích và API Key được gửi trực tiếp từ thiết bị đến Google Generative Language API. Đây là hoạt động cần thiết để tạo bản dịch. Việc Google lưu giữ hoặc xử lý tiếp tuân theo điều khoản và chính sách của Google. Không gửi mật khẩu, mã xác thực, dữ liệu tài chính hoặc thông tin nhạy cảm nếu bạn không muốn chuyển chúng đến nhà cung cấp bên ngoài.
 
-6. Kết quả dịch
-Bản dịch có thể sai, thiếu ngữ cảnh hoặc không phù hợp. Người dùng cần tự kiểm tra trước khi dùng trong tình huống quan trọng.
+6. Quyền Android
+Quyền hiển thị trên ứng dụng khác dùng để vẽ bong bóng và thẻ dịch. MediaProjection dùng để đọc màn hình sau khi người dùng chấp thuận. Trợ năng có thể hỗ trợ đọc hoặc thay thế nội dung trong ô nhập liệu nhưng không phải ứng dụng nào cũng cho phép. Người dùng có thể thu hồi quyền trong cài đặt Android; tính năng liên quan sẽ ngừng hoạt động.
 
-7. Giấy phép và tài sản
-Mã nguồn được cấp phép theo MIT trong phạm vi tệp LICENSE. Nhãn hiệu và tài sản của bên thứ ba thuộc chủ sở hữu tương ứng.
+7. Bảo mật và lưu giữ
+Cài đặt và API Key nằm trong vùng dữ liệu riêng của ứng dụng. Bản APK độc lập không dùng máy chủ Swift Translate để nhận văn bản dịch. Không có biện pháp bảo mật nào tuyệt đối; người dùng cần bảo vệ thiết bị và API Key.
 
-8. Miễn trừ
-Ứng dụng được cung cấp theo hiện trạng, không có bảo đảm về độ chính xác, tính liên tục hoặc tương thích tuyệt đối. Trong phạm vi pháp luật cho phép, tác giả không chịu trách nhiệm cho thiệt hại phát sinh từ việc sử dụng bản dịch hoặc dịch vụ bên thứ ba.
+8. Quyền người dùng
+Người dùng có thể dừng dịch màn hình, tắt bong bóng, thu hồi quyền, xóa API Key hoặc gỡ ứng dụng. Gỡ ứng dụng xóa dữ liệu riêng theo cơ chế Android, trừ dữ liệu nằm trong bản sao lưu do hệ điều hành quản lý.
 
-9. Cập nhật
-Điều khoản có thể được sửa đổi theo phiên bản. Mã nguồn:
-https://github.com/anhtai666org-hub/Web_App-Translation
-"""
+9. Người dùng nhỏ tuổi
+Đây là công cụ dịch phổ thông. Người dùng nhỏ tuổi nên hỏi người giám hộ trước khi gửi dữ liệu cá nhân hoặc nội dung riêng tư đến dịch vụ AI bên ngoài.
+
+10. Cập nhật
+Chính sách có thể thay đổi theo phiên bản. Ngày hiệu lực: 04/12/2026.
+Mã nguồn: https://github.com/anhtai666org-hub/Web_App-Translation
+
+Đây là chính sách do dự án công bố, không phải chứng nhận kiểm toán độc lập."""
+    private val aboutText="""SWIFT TRANSLATE · V26.12.4
+
+Swift Translate là ứng dụng dịch thuật đa ngôn ngữ dành cho Android. Ứng dụng hỗ trợ dịch văn bản nhập thủ công và thử nghiệm nhận diện văn bản trên màn hình bằng OCR, sau đó gửi nội dung đến Google Gemini để dịch.
+
+TÁC GIẢ VÀ MÃ NGUỒN
+GitHub: https://github.com/anhtai666org-hub/Web_App-Translation
+
+TIKTOK
+@ninavtokervietnam
+@nina_vtoker_nihon
+
+MỤC TIÊU
+• Giao diện gọn, dễ thao tác.
+• Hỗ trợ tiếng Việt, Nhật, Anh và Trung.
+• Người dùng tự quản lý Gemini API Key.
+• Bong bóng nổi và công cụ quét văn bản trên màn hình.
+
+GIỚI HẠN
+OCR, thay thế văn bản và khả năng chạy nền phụ thuộc Android, quyền đã cấp và ứng dụng đang mở. Một số vùng bảo vệ, nội dung đồ họa hoặc ứng dụng chặn chụp màn hình có thể không đọc được. Bản dịch AI có thể sai; hãy kiểm tra trước khi sử dụng."""
+    private val mit="""MIT License
+
+Copyright (c) 2026 Swift Translate contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT."""
 }
